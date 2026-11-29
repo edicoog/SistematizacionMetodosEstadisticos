@@ -1,0 +1,256 @@
+---
+title: "Práctica Calificada grupo_05_pc3_2"
+author: 
+  - "Oscco Gonzales, Edith"
+format: html
+editor: visual
+---
+
+## PRÁCTICA CALIFICADA Modelos univariados (no ajustados) vs. multivariados (ajustados)
+
+## Cargar los paquetes
+
+Doctor, como primer paso, instalaremos y activaremos los paquetes requeridos, incluyendo `performance` para evaluar la colinealidad en nuestros modelos multivariados.
+
+```{r}
+install.packages("performance")
+```
+
+1.2 ACTIVAMOS LOS PAQUETES QUE USAREMOS
+
+```{r}
+library(tidyverse)
+library(here)
+library(rio)
+library(gtsummary)
+library(car)
+library(survival)
+library(performance)
+library(mutate)
+```
+
+## 1 Modelos univariados (no ajustados) vs. multivariados (ajustados)
+
+Doctor, hasta ahora hemos explorado modelos de regresión que evalúan un predictor a la vez (modelos univariados). Sin embargo, nuestros datos de complicaciones de pie diabético provienen de un contexto observacional. Esto implica que múltiples factores pueden influir en nuestro desenlace de interés (por ejemplo, sufrir una amputación) de manera simultánea.
+
+Por esta razón, no es adecuado extraer conclusiones definitivas a partir de modelos no ajustados, ya que estos ignoran el efecto de posibles variables de confusión. Es poco probable que solo el Índice de Masa Corporal (IMC) determine la probabilidad de sufrir una amputación tisular; factores como la edad, el sexo, y las presiones arteriales también afectan este riesgo.
+
+## 1.1 Interpretación general del modelo ajustado
+
+Cuando incluimos varias covariables, obtenemos el Odds Ratio ajustado (OR ajustado). Esta medida estima la asociación entre una variable específica (como la obesidad) y la amputación, mientras se controla matemáticamente el efecto del resto de variables incluidas (como la edad o la hipertensión).
+
+## 1.2 Selección de variables para el modelo multivariado (ajustado)
+
+La selección de variables consiste en decidir cuáles predictores incluir en el modelo para no sobreajustarlo. Existen enfoques automáticos en R (forward, backward, stepwise) basados en el Criterio de Información de Akaike (AIC). Cuanto menor sea el AIC, mejor será el modelo.
+
+También debemos evaluar la multicolinealidad con el Factor de Inflación de la Varianza (VIF). Si dos variables miden casi lo mismo (como la presión sistólica y diastólica), el VIF será alto (\> 5) y el modelo podría distorsionarse.
+
+## 2. Ejemplos de análisis univariado y multivariado en una regresión logística
+
+### 2.1 El dataset para este ejercicio
+
+Doctor, para ilustrar este proceso utilizaremos nuestra propia base de datos: `complicaciones_pie_diab.csv`. Evaluaremos qué factores predicen el riesgo de que un paciente sufra una **amputación**. Incluiremos variables clave como la edad, el sexo, la presencia de hipertensión y obesidad, el IMC continuo, y la presión arterial.
+
+Cargando los datos:
+
+```{r}
+datos_pie <- import(here("data", "complicaciones_pie_diab.csv"))
+```
+
+hechamos un vistaso
+
+```{r}
+head(datos_pie)
+```
+
+# UN PLUS PARA QUE SE VEA MUCHO MEJOR CADA UNO DE ESTOS PUNTOS
+
+### Tabla 1 Epidemiológica y Formato JAMA
+
+Doctor, para elevar el rigor de nuestro reporte al estándar de publicación internacional, aplicaremos el formato de la revista JAMA (*Journal of the American Medical Association*) a todas nuestras tablas. Además, antes de ejecutar los modelos predictivos, exploraremos las características clínicas basales de nuestra cohorte según el desenlace de amputación. \# 1. Limpiamos la data y preparamos las variables
+
+```{r}
+datos_analisis <- datos_pie |> 
+  filter(!is.na(amputación) & !is.na(edad) & !is.na(imc) & !is.na(presión_arterial_sistólica) & !is.na(presión_arterial_diastólica)) |>
+  mutate(
+    amputacion_estado = relevel(as.factor(amputación), ref = "No"),
+    sexo = relevel(as.factor(sexo), ref = "Femenino"),
+    hipertensión = relevel(as.factor(hipertensión), ref = "No"),
+    obesidad = relevel(as.factor(obesidad), ref = "No")
+  )
+```
+
+# 2. Aplicamos diseño JAMA y generamos la Tabla 1
+
+```{r}
+theme_gtsummary_journal("jama")
+theme_gtsummary_language(language = "es")
+
+datos_analisis |> 
+  select(amputacion_estado, edad, sexo, hipertensión, obesidad, imc, presión_arterial_sistólica) |>
+  tbl_summary(
+    by = amputacion_estado,
+    statistic = list(all_continuous() ~ "{mean} ({sd})", all_categorical() ~ "{n} ({p}%)"),
+    missing = "no",
+    label = list(
+      edad ~ "Edad (años)", sexo ~ "Sexo", hipertensión ~ "Hipertensión",
+      obesidad ~ "Obesidad Clínica", imc ~ "IMC", presión_arterial_sistólica ~ "Presión Sistólica"
+    )
+  ) |> 
+  add_p(pvalue_fun = ~ style_pvalue(.x, digits = 3)) |> 
+  add_overall() |> 
+  modify_caption("**Tabla 1. Perfil Clínico Basal de los pacientes con pie diabético**")
+```
+
+### 2.2 El análisis univariado
+
+En esta sección estimaremos los Odds Ratios (OR) no ajustados para cada variable clínica. Antes, convertiremos las variables categóricas a factores y estableceremos las referencias base ("No" y "Femenino") para interpretar correctamente el OR.
+
+Fragmento de código
+
+```{r}
+datos_analisis <- datos_pie |> 
+  filter(!is.na(amputación) & !is.na(edad) & !is.na(imc) & !is.na(presión_arterial_sistólica) & !is.na(presión_arterial_diastólica)) |>
+  mutate(
+    amputacion_estado = relevel(as.factor(amputación), ref = "No"),
+    sexo = relevel(as.factor(sexo), ref = "Femenino"),
+    hipertensión = relevel(as.factor(hipertensión), ref = "No"),
+    obesidad = relevel(as.factor(obesidad), ref = "No")
+  )
+```
+
+Generamos nuestra tabla científica automatizada con `tbl_uvregression`:
+
+```{r}
+theme_gtsummary_language(language = "es")
+
+tabla_reg_log_univ <- datos_analisis |>
+  tbl_uvregression(
+    include = c(edad, sexo, hipertensión, obesidad, imc, presión_arterial_sistólica, presión_arterial_diastólica),
+    y = amputacion_estado,
+    method = glm,
+    method.args = list(family = binomial),
+    exponentiate = TRUE,
+    conf.int = TRUE,
+    hide_n = TRUE,
+    pvalue_fun = ~ style_pvalue(.x, digits = 3),
+    label = list(
+      edad ~ "Edad Biológica (años)",
+      sexo ~ "Sexo",
+      hipertensión ~ "Hipertensión Arterial",
+      obesidad ~ "Obesidad Clínica",
+      imc ~ "Índice de Masa Corporal",
+      presión_arterial_sistólica ~ "Presión arterial sistólica",
+      presión_arterial_diastólica ~ "Presión arterial diastólica"
+    )
+  ) |>
+  bold_labels() |>
+  bold_p(t = 0.05) |>
+  modify_header(estimate = "**OR Crudo**", p.value = "**Valor P**")
+
+tabla_reg_log_univ
+```
+
+**¿Cómo interpretar?** En nuestra cohorte de pie diabético, la evaluación univariada nos indica que la Presión Arterial Sistólica presenta una asociación estadísticamente significativa de manera independiente ($p < 0.05$) con el desenlace de amputación.
+
+### 2.3 El análisis multivariado
+
+A continuación, aplicamos la selección automática de variables (backward, forward y stepwise) para encontrar el modelo óptimo.
+
+**Paso 1. Ajuste del modelo inicial con todas las covariables**
+
+```{r}
+var_modelo = glm(
+  amputacion_estado ~ edad + sexo + hipertensión + obesidad + imc + presión_arterial_sistólica + presión_arterial_diastólica,
+  data = datos_analisis,
+  family = binomial(link = "logit")
+)
+```
+
+**Paso 2. Técnicas de Selección Automática**\
+\# Eliminación hacia atrás
+
+```{r}
+multi_backward <- var_modelo |> step(direction = "backward", trace = FALSE)
+```
+
+# Selección hacia adelante
+
+```{r}
+multi_forward <- var_modelo |> step(direction = "forward", trace = FALSE)
+```
+
+# Selección paso a paso
+
+```{r}
+multi_stepwise <- var_modelo |> step(direction = "both", trace = FALSE)
+```
+
+Paso 3. Estimación del AIC para los modelos Revisamos los valores AIC para identificar qué modelo penalizó mejor la redundancia y mantuvo las variables más predictivas.
+
+```{r}
+summary(multi_backward)
+summary(multi_forward)
+summary(multi_stepwise)
+```
+
+### 2.4 Conclusión de la Selección
+
+Doctor, al revisar los resúmenes, notamos que las técnicas de *backward elimination* y *stepwise selection* lograron depurar el modelo inicial y entregaron un AIC más bajo, seleccionando como predictores fundamentales a la obesidad, el IMC y la presión sistólica.
+
+### 2.5 Evaluación de colinealidad
+
+Verificamos la multicolinealidad con el paquete `performance` para asegurar que las variables de presión no estén distorsionando el cálculo.
+
+```{r}
+check_collinearity(multi_backward)
+```
+
+### 2.6 Conclusión de la Colinealidad
+
+El modelo seleccionado (backward) arroja valores VIF cercanos a 1, indicando una baja colinealidad. La función automática fue inteligente al retener la presión sistólica y eliminar la diastólica, ya que incluir ambas juntas (que miden componentes relacionados de la presión) suele elevar artificialmente el VIF.
+
+# PLUSS PARA PODER MEJOR ACA PUNTO DE ESTE TEMA
+
+### 2.7 El Modelo Final y la "Paradoja de la Obesidad"
+
+Basados en el AIC y el VIF, construiremos nuestro modelo multivariado final. \# Modelo final basado en la selección Backward
+
+```{r}
+tabla_multi <- glm(
+  amputacion_estado ~ obesidad + imc + presión_arterial_sistólica,
+  family = binomial(link = "logit"),
+  data = datos_analisis
+) |>
+  tbl_regression(
+    exponentiate = TRUE,
+    conf.int = TRUE,
+    pvalue_fun = ~ style_pvalue(.x, digits = 3),
+    label = list(
+      obesidad ~ "Obesidad Clínica (Sí)",
+      imc ~ "IMC Continuo",
+      presión_arterial_sistólica ~ "Presión Arterial Sistólica"
+    )
+  ) |>
+  bold_labels() |>
+  bold_p(t = 0.05) |>
+  modify_header(estimate = "**OR Ajustado**", p.value = "**Valor P**")
+```
+
+Para presentar resultados de publicación Q1, fusionamos el análisis Univariado vs. Multivariado lado a lado con `tbl_merge()`.
+
+```{r}
+tabla_final <- 
+  tbl_merge(
+    list(tabla_reg_log_univ, tabla_multi),
+    tab_spanner = c("**Análisis Univariado Crudo**", "**Análisis Multivariado Ajustado**")
+  ) |> modify_caption("**Factores Asociados al Riesgo de Amputación en Pie Diabético**")
+
+tabla_final
+```
+
+### 3.1 ¿Cómo interpretar los hallazgos?
+
+Doctor, los resultados del modelo ajustado son fascinantes y revelan el verdadero poder de controlar variables de confusión: Al someter los datos al modelo multivariado (y ajustar unas variables por otras), la **obesidad clínica** y el **IMC** se "activan" y revelan una asociación estadísticamente significativa ($p < 0.05$) con el riesgo de amputación que estaba oculta en el análisis univariado simple. Específicamente, al controlar las presiones arteriales de los pacientes, determinamos que la presencia de obesidad clínica diagnosticada eleva críticamente los Odds de que un paciente sufra una amputación tisular (OR Ajustado = 2.45), convirtiéndola en un predictor independiente de alto riesgo.
+
+MUCHAS GRACIAS ESPERO QUE SEA DE SU AGRADO

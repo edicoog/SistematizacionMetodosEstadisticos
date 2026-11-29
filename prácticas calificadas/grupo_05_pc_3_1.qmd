@@ -1,0 +1,250 @@
+---
+title: "Práctica Calificada  (PC_3_1)"
+author: 
+  - "Oscco Gonzales, Edith"
+  - "Ormeño Mendoza, Kiara"
+  - "Escola Encarnación, Brandon"
+  - "Ugarte Magallanes, Clarivel"
+format: html
+editor: visual
+---
+
+## PRÁCTICA CALIFICADA: ANÁLISIS DE SUPERVIVENCIA
+
+# PRIMERA PARTE: Preparación y Conceptos Base
+
+## 1. Activación de paquetes y carga del dataset
+
+Para llevar a cabo el análisis de tiempo a evento, utilizaremos los paquetes especializados `survival` (para los cálculos matemáticos) y `survminer` / `ggsurvfit` (para los gráficos clínicos), sumados a nuestra habitual colección de `tidyverse`.
+
+**Paso 1: Activación de herramientas** Empleamos la función `library()` para habilitar los paquetes en nuestra sesión actual.
+
+```{r}
+library(tidyverse)
+library(survival)
+library(survminer)
+library(gtsummary)
+library(broom)
+library(here)
+library(rio)
+library(ggsurvfit)
+```
+
+**Paso 2: Importación de la base de datos clínica** Utilizamos la función `import()` en combinación con `here()` para cargar nuestra matriz de datos.
+
+```{r}
+datos_pie <- import(here("data", "complicaciones_pie_diab.csv"))
+```
+
+## 2. Estructuración de la Sobrevida y Censura
+
+En el análisis de supervivencia necesitamos estrictamente dos variables:
+
+1.  **El Tiempo:** Para nuestro estudio, utilizaremos los años de evolución de la enfermedad (`tiempo_de_enfermedad`).
+
+2.  **El Evento (Estado):** Será la variable `amputación`.
+
+***Nota técnica sobre la Censura:*** *En nuestra base de datos, no todos los pacientes han sido amputados. Aquellos pacientes que llevan 15 años con diabetes pero que aún conservan su extremidad al momento del estudio se denominan "datos censurados" (censura a la derecha). Para que el software entienda esto, debemos convertir el texto "Sí/No" a números biológicos: 1 para el evento (Sí amputado) y 0 para la censura (No amputado).*
+
+**Paso 3: Limpieza y recodificación del evento**
+
+**Filtramos datos perdidos y creamos las variables obligatorias para el modelo**
+
+```{r}
+datos_super <- datos_pie |> 
+  filter(!is.na(tiempo_de_enfermedad) & !is.na(amputación) & !is.na(sexo)) |> 
+  mutate(
+    tiempo = tiempo_de_enfermedad,
+    # Asignamos 1 al evento crítico (amputación) y 0 a la censura
+    estado = ifelse(str_trim(amputación) == "Sí", 1, 0)
+  )
+  
+```
+
+Damos un vistazo para confirmar que el tiempo y el estado se codificaron correctamente:
+
+```{r}
+datos_super |> select(tiempo, estado, sexo) |> summary()
+```
+
+# SEGUNDA PARTE: Método de Kaplan-Meier
+
+El método de Kaplan-Meier es una técnica estadística no paramétrica que estima la probabilidad de que un paciente "sobreviva" (se mantenga libre de amputación) a lo largo del tiempo.
+
+## 3. Estimación de la supervivencia global
+
+Para fusionar el tiempo y el evento en un solo modelo estadístico, empleamos la función `Surv()`. Luego, la introducimos en la función `survfit()` para calcular las probabilidades de supervivencia globales de toda nuestra muestra (indicado con `~ 1`).
+
+### 3.1 Creamos el objeto de estimación de supervivencia de Kaplan-Meier
+
+```{r}
+km_global <- survfit(Surv(tiempo, estado) ~ 1, data = datos_super)
+```
+
+**Generación del Gráfico de Kaplan-Meier** La información matemática pura es difícil de leer, por lo que utilizamos `ggsurvfit()` para graficar la curva, añadiendo los intervalos de confianza (`add_confidence_interval()`) y la tabla de pacientes en riesgo (`add_risktable()`).
+
+```{r}
+survfit2(Surv(tiempo, estado) ~ 1, data = datos_super) |>  
+  ggsurvfit(linewidth = 1.2) +
+  labs(
+    title = "Supervivencia Global: Tiempo hasta la Amputación",
+    x = "Años con Diabetes",
+    y = "Probabilidad libre de Amputación"
+  ) + 
+  add_censor_mark() +
+  add_confidence_interval() +
+  add_risktable()
+```
+
+**Interpretación Visual:** La curva obtenida tiene forma escalonada. Cada vez que la línea desciende un "escalón", nos indica que un paciente ha sufrido una amputación, reduciendo la probabilidad acumulada del grupo. Las pequeñas marcas verticales sobre la curva representan las censuras (pacientes que llegaron a ese año sin ser amputados).
+
+## 4. Predicciones a futuro y Mediana de supervivencia
+
+A nivel clínico, es útil responder preguntas pronósticas. ¿Qué probabilidad tiene un paciente de no perder la extremidad tras 10 años de enfermedad?
+
+**Reporte con gtsummary:** En lugar de ver los datos en bruto, generamos una tabla de formato científico indicando el tiempo de corte (10 años).
+
+```{r}
+theme_gtsummary_language(language = "es")
+```
+
+generando table pronostica dentro de 10 años
+
+```{r}
+survfit(Surv(tiempo, estado) ~ 1, data = datos_super) %>% 
+  tbl_survfit(
+    times = 10,
+    label_header = "**Probabilidad libre a 10 años (IC 95%)**"
+  )
+```
+
+# TERCERA PARTE: Comparación de Grupos (Log-Rank Test)
+
+Hasta ahora hemos visto la curva global. Pero, ¿existe una diferencia en el tiempo de supervivencia de la extremidad entre varones y mujeres? Para averiguarlo, planteamos la siguiente hipótesis:
+
+- $H_0$: Las curvas de supervivencia libre de amputación son iguales entre hombres y mujeres (no hay diferencia).
+
+- $H_1$: Existe una diferencia significativa en la supervivencia según el sexo.
+
+Aplicamos la prueba estadística no paramétrica de **Log-Rank** usando la función `survdiff()`:
+
+```{r}
+survdiff(Surv(tiempo, estado) ~ sexo, data = datos_super)
+```
+
+```{r}
+survfit2(Surv(tiempo, estado) ~ sexo, data = datos_super) |>
+  ggsurvfit(linewidth = 1) +
+  labs(
+    title = "Supervivencia libre de Amputación según Sexo",
+    x = "Años con Diabetes",
+    y = "Probabilidad libre de evento"
+  ) + 
+  add_confidence_interval() +
+  add_pvalue(caption = "Log-rank {p.value}") +
+  theme_minimal()
+```
+
+**Regla de decisión e Interpretación:** La regla estadística establece que si el valor $p < 0.05$, se rechaza $H_0$. Observamos el p-valor arrojado en nuestro gráfico y determinamos si la diferencia en la caída de las curvas de ambos sexos es producto de la asociación clínica o del azar.
+
+# CUARTA PARTE: Regresión de Cox (Hazard Ratios)
+
+La prueba de Log-Rank solo nos dice si hay diferencia, pero no nos dice **cuánto riesgo extra** aporta una enfermedad. Para medir matemáticamente el tamaño del efecto de un factor de riesgo, aplicamos el Modelo de Riesgos Proporcionales de Cox (`coxph()`).
+
+Este modelo calcula el *Hazard Ratio* (HR). Un HR mayor a 1 indica que el factor acelera fuertemente la ocurrencia de la amputación. Evaluaremos el impacto clínico de la obesidad.
+
+### 4.1Transformamos la variable obesidad a factor para el modelo
+
+```{r}
+datos_super <- datos_super |> mutate(obesidad = as.factor(obesidad))
+```
+
+### 4.2 Transformamos la variable obesidad a factor para el modelo
+
+```{r}
+modelo_cox_obesidad <- coxph(Surv(tiempo, estado) ~ obesidad, data = datos_super)
+```
+
+### 4.3Generación de tabla científica exponencial (para ver el HR real)
+
+```{r}
+modelo_cox_obesidad |> 
+  tbl_regression(exp = TRUE, label = list(obesidad ~ "Obesidad Clínica")) |> 
+  bold_labels() |> 
+  bold_p(t = 0.05) |> 
+  modify_header(estimate = "**HR Crudo**", p.value = "**Valor P**") |> 
+  modify_caption("**Impacto de la obesidad en el riesgo de amputación**")
+```
+
+**Interpretación del HR:** Si el HR (Riesgo) en la tabla resulta ser 2.50, significaría que los pacientes diabéticos con obesidad clínica tienen una tasa de riesgo 2.5 veces mayor de sufrir una amputación en cualquier momento dado en comparación con los pacientes sin obesidad.
+
+# QUINTA PARTE: Modelo Multivariado Ajustado (Plus Clínico)
+
+En la práctica médica real, un paciente no sufre de una sola comorbilidad a la vez. El verdadero poder de la regresión de Cox es su capacidad para procesar múltiples variables de confusión simultáneamente.
+
+A continuación, construiremos un **Modelo Multivariado** que incluye el Sexo, la Hipertensión y la Obesidad para descubrir cuál de ellos es un predictor verdaderamente independiente de amputación, descartando los sesgos. ###5.1 Creamos el modelo matemático múltiple
+
+```{r}
+cox_multi <- coxph(Surv(tiempo, estado) ~ sexo + hipertensión + obesidad, data = datos_super)
+```
+
+###5.2 Presentamos la tabla ajustada final (Q1)
+
+```{r}
+cox_multi |> 
+  tbl_regression(
+    exponentiate = TRUE,
+    label = list(sexo ~ "Sexo", hipertensión ~ "Hipertensión", obesidad ~ "Obesidad Clínica")
+  ) |>
+  bold_labels() |> 
+  bold_p(t = 0.05) |>
+  modify_header(estimate = "**HR Ajustado**") |>
+  modify_caption("**Predictores Clínicos Independientes de Amputación (Cox Ajustado)**")
+```
+
+Al someter las variables a una regresión de Cox ajustada, los p-valores finales nos permiten identificar con total validez estadística qué condición clínica es el determinante principal para la progresión hacia la pérdida del miembro inferior en nuestra cohorte de estudio, información crítica para el triaje y la medicina preventiva. \# pluss para poder agregar a este trabajo
+
+### 5.3 VISUALIZACIÓN AVANZADA: Forest Plot Clínico
+
+En las investigaciones médicas de alto impacto, las tablas de regresión multivariada se acompañan de un "Forest Plot" (Gráfico de Bosque). Esta herramienta visual permite evaluar instantáneamente la magnitud del riesgo (Hazard Ratio) y su significancia estadística, controlando todos los factores de confusión simultáneamente.
+
+```{r}
+ggforest(cox_multi, data = datos_super, 
+         main = "Hazard Ratios (HR) Ajustados - Riesgo de Amputación", 
+         cpositions = c(0.02, 0.22, 0.4), 
+         fontsize = 1.0, 
+         refLabel = "Referencia", 
+         noDigits = 2)
+```
+
+El gráfico dibuja un cuadrado azul para cada variable que representa su Riesgo Instantáneo (Hazard Ratio). La línea horizontal que lo atraviesa es su intervalo de confianza al 95%. La línea vertical en el 1.00 representa el "Efecto Nulo" (no hay riesgo).
+
+Si el cuadrado y su línea horizontal están completamente a la derecha de la línea del 1.00, ese factor acelera agresiva y significativamente el tiempo hacia la amputación.
+
+Si la línea horizontal toca o cruza la línea del 1.00, significa que (tras ajustar por los demás factores), esa condición clínica pierde su significancia estadística independiente.
+
+### 5.4 PLUS METODOLÓGICO SUPREMO: Validación del Supuesto de Riesgos Proporcionales
+
+Un error común en la investigación médica es reportar un modelo de Cox sin verificar si cumple su supuesto matemático fundamental: que la proporcionalidad de los riesgos se mantiene constante a lo largo del tiempo de seguimiento. Para validar la rigurosidad de nuestro modelo multivariado, aplicaremos la prueba de los **Residuos de Schoenfeld** utilizando la función `cox.zph()`.
+
+#### 1. Ejecutamos la prueba de proporcionalidad y vemos el resultado estadístico
+
+```{r}
+prueba_schoenfeld <- cox.zph(cox_multi)
+print(prueba_schoenfeld)
+```
+
+### 2. Mostramos el resultado estadístico
+
+Visualizaremos si los residuos se mantienen estables a lo largo del tiempo. Si el modelo es matemáticamente válido, la línea de tendencia roja debe mantenerse lo más horizontal posible a lo largo del gráfico.
+
+```{r}
+# Gráficos de diagnóstico visual con survminer
+ggcoxzph(prueba_schoenfeld, 
+         font.main = 12, 
+         caption = "Evaluación del Supuesto de Riesgos Proporcionales")
+```
+
+Para que nuestro modelo de Cox sea válido, buscamos que la prueba de Schoenfeld arroje un valor p mayor a 0.05 en la fila GLOBAL (lo que indicaría que NO hay evidencia de que los riesgos cambien con el tiempo). Al pasar esta prueba, y confirmarlo visualmente con las líneas horizontales, demostramos con rigor de publicación científica que nuestros Hazard Ratios (HR) son robustos, confiables y listos para la toma de decisiones clínicas.
+
+### MUCHAS GRACIAS

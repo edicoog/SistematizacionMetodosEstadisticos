@@ -1,0 +1,344 @@
+---
+TITULO: "GRUPO_5_PC1_3"
+INTEGRANTES:
+  - "OSCCO GONZALES EDITH"
+  - "ORMEÑO MENDOZA KIARA"
+  - "ESCOLA ESCARNACIÓN BRANDON"
+  - "DEL AGUILA GUTIERREZ KENNY"
+  - "CLARIVEL UGARTE MAGALLANES"
+formato: html
+editor: visual
+---
+
+# PRÁCTICA CALIFICA 3
+
+### 1. Preparación e Importación de paquetes
+
+Cargamos las librerías necesarias; para ello, utilizamos la función `library()`, la cual nos permite cargar paquetes (colecciones de funciones) especializados. Cada paquete cumple un rol estratégico Y estos son:
+
+- **`tidyverse`**: Es nuestro motor analítico principal. Nos proporciona las herramientas necesarias para filtrar, agrupar y manipular los datos clínicos con alta eficiencia.
+
+- **`here`**: Facilita la gestión de rutas de archivos. Le indica al programa la ubicación exacta de nuestra base de datos sin importar en qué computadora estemos trabajando, garantizando que el código sea reproducible.
+
+- **`rio`**: Su función `import()` simplifica la lectura y carga de múltiples formatos de archivos (en nuestro caso, un archivo delimitado por comas o `.csv`).
+
+- **`gtsummary`**: Es la herramienta clave para generar resúmenes epidemiológicos, permitiéndonos crear la clásica "Tabla 1" con calidad de publicación científica.
+
+- **`finalfit`**: Lo utilizaremos en etapas posteriores para etiquetar formalmente las variables y recodificarlas para su presentación final.
+
+- **`flextable`**: Nos brindará la capacidad de exportar nuestras tablas y resultados directamente a un formato de Microsoft Word (`.docx`).
+
+**Nota: Los comandos `install.packages` se mantienen comentados con `#` para evitar instalaciones repetitivas en cada ejecución de quarto**
+
+```{r}
+# Instalación de paquetes (silenciados)
+# install.packages("finalfit")
+# install.packages("flextable")
+# install.packages("gtsummary")
+
+```
+
+```{r}
+# Activamos paquetes
+library(tidyverse)
+library(here)
+library(rio)
+library(gtsummary) 
+library(finalfit) 
+library(flextable)
+```
+
+Para mostrar el proceso de inspección y limpieza de datos usaremos un dataset que contiene información de pacientes con complicaciones de pie diabético. Abajo, el código para importar el dataset usando la función `import()`. Recuerda que el dataset `complicaciones_pie_diab.csv` debe estar ubicado correctamente en tu folder "data" (por eso usamos la función `here()`, para indicarle la ruta exacta al programa).
+
+```{r}
+# Importación de la matriz de datos de pie diabético
+data_pie_diabetico <- import(here("data", "complicaciones_pie_diab.csv"))
+```
+
+## 2. Resumen de datos
+
+Un paso fundamental en nuestra investigación es el análisis descriptivo. En esta fase metodológica, aplicamos medidas de resumen y gráficos para sintetizar la información clínica y comprender el comportamiento de la muestra de manera objetiva.
+
+### **2.1 Tipos de variables**
+
+Antes de proceder con la ejecución de cálculos estadísticos, nuestro equipo ha clasificado las variables clínicas extraídas de los pacientes en estudio:
+
+- **Variables categóricas:** Clasifican a los pacientes en grupos específicos. En nuestra matriz, manejamos datos nominales como el **sexo** (Femenino, Masculino), el grupo de estudio (**grupo**: caso, control) y los antecedentes médicos como la **hipertensión** (Sí, No).
+
+- **Variables numéricas:** Cuantifican las mediciones clínicas. Para nuestro reporte, las dividimos en variables *continuas*, como el **Índice de Masa Corporal (imc)** o los valores de **urea** (que admiten fracciones exactas), y variables *discretas*, como la **edad** o el **tiempo de enfermedad** (medidos en valores enteros).
+
+## 3. El "paso 0" del análisis descriptivo
+
+Previo a la estimación de frecuencias y estadísticos de dispersión, ejecutamos una inspección de control de calidad o "Paso 0". Este procedimiento nos permite verificar la integridad del marco de datos, confirmar el tamaño muestral y validar la clase de objeto de cada columna en el entorno de R.
+
+Empleamos la función `str()` para desplegar la estructura técnica de la base de datos `data_pie_diabetico` y detectar posibles valores anómalos o registros vacíos tempranos.
+
+```{r}
+# Inspección estructural y técnica de la matriz clínica
+str(data_pie_diabetico)
+```
+
+A partir del reporte estructural, confirmamos que el objeto contiene exitosamente las observaciones de los 262 pacientes analizados y 28 variables clínicas correspondientes. Asimismo, verificamos que el software ha tipificado de manera correcta los datos alfanuméricos como caracteres (`chr`) y las métricas biológicas como valores numéricos (`int` y `num`).
+
+## 4. Resumen de variables categóricas
+
+Para el análisis de variables categóricas, procedemos a evaluar sus distribuciones estimando la frecuencia de cada categoría clínica. En esta etapa, generamos tanto frecuencias absolutas como conteos simples, asi mismo. como frecuencias relativas (porcentajes).
+
+En el entorno base de R, empleamos la función `table()` para aislar una variable categórica y cuantificarla. A modo de ejemplo, evaluaremos la distribución por **sexo** en nuestra muestra clínica. Añadimos el argumento `useNA = "ifany"` para asegurar que cualquier dato perdido sea visibilizado en el conteo.
+
+```{r}
+# Frecuencia absoluta de la variable sexo
+table(data_pie_diabetico$sexo, useNA = "ifany")
+```
+
+Para contextualizar estos hallazgos, es metodológicamente necesario convertirlos en frecuencias relativas. Logramos esto anidando nuestra tabla previa dentro de la función `prop.table()`, la cual calcula la proporción exacta sobre el total de la cohorte.
+
+```{r}
+# Frecuencia relativa (proporciones) de la variable sexo
+prop.table(table(data_pie_diabetico$sexo, useNA = "ifany"))
+```
+
+*(Nota de interpretación de resultados: Al ejecutar el código, constatamos que nuestra muestra presenta un ligero predominio del sexo masculino frente al femenino).*
+
+Una alternativa más eficiente y legible que nuestro equipo ha adoptado es el uso de la función `count()` perteneciente al paquete `tidyverse`. Esta función, combinada con el operador pipe (`|>`), no solo resume la tabla, sino que el argumento `sort = TRUE` ordena automáticamente las categorías de mayor a menor prevalencia.
+
+```{r}
+# Conteo rápido y ordenado usando  tidyverse
+data_pie_diabetico |> 
+  count(sexo, sort = TRUE)
+```
+
+Finalmente, el reporte estricto de datos perdidos (NA) es vital en ciencias de la salud, ya que permite identificar sesgos de registro y determinar si los resultados deben interpretarse con cautela o si requerirán imputación estadística futura. La función `count()` tiene la ventaja metodológica de contabilizar los valores nulos por defecto. Analizaremos la variable de comorbilidad **hipertensión** para detectar omisiones en los historiales clínicos.
+
+```{r}
+# Detección de valores perdidos (NA) en registros de comorbilidad
+data_pie_diabetico |> 
+  count(hipertensión, sort = TRUE)
+```
+
+## 5. variables continuas
+
+Las variables numéricas continuas requieren un tratamiento metodológico distinto, ya que reportar cada valor único es inviable en la práctica clínica. Nuestro equipo aplicará medidas de centralidad y dispersión para sintetizar esta información.
+
+Iniciaremos evaluando el Índice de Masa Corporal (`imc`). Es fundamental incluir siempre el argumento lógico `na.rm = TRUE` en nuestras funciones; esto garantiza que el software excluya temporalmente los valores perdidos (NA) y el cálculo matemático no arroje un error. Calculamos la media (promedio aritmético) y la desviación estándar (medida de dispersión):
+
+```{r}
+# Medidas de tendencia central y dispersión para el IMC
+mean(data_pie_diabetico$imc, na.rm = TRUE)
+sd(data_pie_diabetico$imc, na.rm = TRUE)
+```
+
+calculamos medidas de posición anatómica y clínica que son útiles para entender los rangos de nuestra muestra. Extraemos la mediana (percentil 50), los valores extremos (mínimo) y el rango intercuartílico (IQR), el cual nos indica dónde se concentra el 50% central de nuestros pacientes.
+
+Estadísticos de posición y rangos para el IMC
+
+```{r}
+median(data_pie_diabetico$imc, na.rm = TRUE)
+
+```
+
+```{r}
+min(data_pie_diabetico$imc, na.rm = TRUE)
+```
+
+```{r}
+IQR(data_pie_diabetico$imc, na.rm = TRUE)
+```
+
+## 5.4 Análisis de distribución
+
+La elección entre reportar la media o la mediana depende estrictamente de la distribución de los datos. Si la variable clínica se aproxima a una distribución normal (campana de Gauss), utilizamos la media como medida de tendencia central. Por el contrario, si la distribución es asimétrica o la variable presenta valores atípicos, la mediana resulta ser un estimador estadístico mucho más robusto y representativo de la realidad
+
+FÓRMULA DE LA MEDIA
+
+# $$\bar{x} = \frac{\sum_{i=1}^{n} x_i}{n}$$
+
+FÓRMULA DE LA MEDIANA
+
+# $$Me = X_{\frac{n+1}{2}}$$
+
+Para justificar nuestras decisiones analíticas, generaremos histogramas comparativos. Contrastaremos una variable habitualmente simétrica (`imc`) frente a un marcador de laboratorio que suele presentar asimetría clínica (`urea`). Empleamos `par(mfrow=c(1,2))` para dividir nuestra área de trazado en dos columnas.
+
+```{r}
+# Configuración visual para comparar dos gráficos en paralelo
+par(mfrow=c(1,2)) 
+
+# Histogramas clínicos comparativos
+hist(data_pie_diabetico$imc, main = "Distribución Simétrica (IMC)", xlab = "IMC", col = "purple")
+hist(data_pie_diabetico$urea, main = "Distribución Asimétrica (Urea)", xlab = "Urea (mg/dL)", col = "salmon")
+```
+
+confirmamos que el IMC presenta una distribución razonablemente simétrica, validando el uso de la media. Por el contrario, la urea muestra un sesgo hacia la derecha (valores acumulados en rangos bajos, con picos aislados altos compatibles con daño renal). Para la urea, la mediana será nuestro estadístico de elección.
+
+## 6. La función summary()
+
+la función `summary()` resulta invaluable. Esta herramienta procesa simultáneamente las principales medidas estadísticas de resumen (mínimo, cuartiles, mediana, media y máximo), cuantificando además los valores perdidos.
+
+```{r}
+# Resumen estadístico integral automatizado
+summary(data_pie_diabetico$presión_arterial_sistólica)
+```
+
+## 7. Otra variable
+
+Como equipo, es inevitable preguntarnos: ¿Existen diferencias en el Índice de Masa Corporal (IMC) o la urea entre los pacientes del grupo "caso" y el grupo "control"?
+
+Para responder a esto, emplearemos dos funciones complementarias de `tidyverse`: `group_by()` y `summarize()`. La función `group_by()` agrupa las observaciones según una variable categórica, permitiendo que `summarize()` calcule las métricas de forma estratificada.
+
+Iniciaremos agrupando a nuestros participantes según su grupo de estudio para calcular la distribución porcentual de la muestra.
+
+Conteo y porcentaje de pacientes por grupo de estudio (caso vs control)
+
+```{r}
+data_pie_diabetico |> 
+  group_by(grupo) |> 
+  summarise(n_observ = n(),
+            porcentaje = (n_observ / nrow(data_pie_diabetico)*100))
+```
+
+A continuación, evaluaremos si existe una variación en los marcadores biológicos. Agruparemos por la variable `grupo` y calcularemos el promedio del Índice de Masa Corporal (IMC) para cada cohorte.
+
+```{r}
+# Cálculo del IMC promedio comparativo
+data_pie_diabetico |>  
+  group_by(grupo) |> 
+  summarize(promedio_imc = mean(imc, na.rm = TRUE))
+```
+
+Nuestra metodología permite realizar resúmenes aún más complejos y multidimensionales. Podemos añadir una segunda variable al agrupamiento (por ejemplo, el sexo biológico) y solicitar simultáneamente la media, la desviación estándar y el valor máximo del IMC.
+
+Resumen descriptivo multidimensional (IMC según grupo y sexo)
+
+```{r}
+data_pie_diabetico |>  
+  group_by(grupo, sexo) |> 
+  summarize(promedio_imc = mean(imc, na.rm = TRUE),
+            DE_imc = sd(imc, na.rm = TRUE),
+            max_valor_imc = max(imc, na.rm = TRUE))
+```
+
+En ocasiones, la pregunta de investigación exige aislar a una subpoblación. Para ello, integramos la función `filter()`, la cual nos permite seleccionar un subconjunto específico de la matriz.
+
+Evaluaremos los percentiles 25, 50 (mediana) y 75 de los niveles de urea, pero filtrando exclusivamente a los pacientes que pertenecen al grupo "caso" (quienes presentan las complicaciones diabéticas).
+
+```{r}
+# Filtrado de subpoblación y cálculo de percentiles clínicos (Urea)
+data_pie_diabetico |> 
+  filter(grupo == "caso") |> 
+  group_by(sexo) |> 
+  summarize(p25 = quantile(urea, probs = 0.25, na.rm = TRUE),
+            p50 = quantile(urea, probs = 0.50, na.rm = TRUE),
+            p75 = quantile(urea, probs = 0.75, na.rm = TRUE))
+```
+
+Finalmente, para evitar redactar un bloque de código extenso cuando necesitamos resumir numerosas variables continuas, aplicamos la función `across()`. Este comando nos permite evaluar múltiples columnas en simultáneo.
+
+Para lograr la máxima eficiencia computacional, combinaremos `across()` con la función `where(is.numeric)`. Esto le indicará al software que localice automáticamente todas las variables numéricas de nuestra base de datos y calcule
+
+Evaluación masiva automatizada de todas las variables numéricas
+
+```{r}
+data_pie_diabetico |> 
+  group_by(grupo) |> 
+  summarize(across(.cols = where(is.numeric),
+                   .fns = list("promedio" = mean, "DE" = sd, "máximo" = max),
+                   na.rm = TRUE))
+```
+
+# 8. el select()
+
+La función `select()` pertenece a la familia `tidyverse` y nos permite extraer únicamente las columnas o variables de interés analítico, descartando el resto de manera limpia para no saturar nuestras tablas de resultados.
+
+## 9. La "Tabla 1" con el paquete de gtsummary
+
+```{r}
+data_pie_diabetico |> 
+  select(edad, sexo, imc, tiempo_de_enfermedad, hipertensión, obesidad, grupo) |> 
+  tbl_summary()
+```
+
+Para comparar a los pacientes con complicaciones versus aquellos sin complicaciones. La función `tbl_summary()` acepta argumentos analíticos potentes; por ejemplo, el argumento `by =` nos permite describir a los pacientes estratificándolos según su grupo de estudio
+
+```{r}
+data_pie_diabetico |> 
+  select(edad, sexo, imc, tiempo_de_enfermedad, hipertensión, obesidad, grupo) |> 
+  tbl_summary(
+    by = grupo
+  )
+```
+
+Para garantizar la calidad y formalidad de nuestro reporte, las tablas deben ser autoexplicativas. Configuraremos el idioma al español.
+
+```{r}
+# Configuración de idioma y formato
+theme_gtsummary_language(language = "es") 
+theme_gtsummary_journal(journal = "jama")
+```
+
+El siguiente bloque muestra las modificaciones necesarias para nuestro dataset empleando la función `ff_label()` del paquete `finalfit`, la cual facilita la adición de etiquetas formales (con unidades de medida) a nuestras variables.
+
+```{r}
+# Etiquetado formal de variables clínicas (Creación del objeto depurado)
+data_pie_diabetico_0 = data_pie_diabetico |>
+  mutate(
+    edad = ff_label(edad, "Edad (años)"),
+    imc = ff_label(imc, "Índice de masa corporal (IMC)"),
+    tiempo_de_enfermedad = ff_label(tiempo_de_enfermedad, "Tiempo de enfermedad (años)"),
+    sexo = ff_label(sexo, "Sexo biológico"),
+    hipertensión = ff_label(hipertensión, "Hipertensión arterial"),
+    obesidad = ff_label(obesidad, "Obesidad diagnóstica"),
+    grupo = as.factor(grupo) |>
+      fct_relevel("caso", "control") |> 
+      ff_label("Grupo de estudio")
+  )
+```
+
+Ahora, con los datos completamente depurados y etiquetados, procedemos a generar nuestra Tabla 1 definitiva. Para otorgarle el máximo nivel de rigor académico, incorporamos el comando `add_overall()` para incluir una columna con los totales de la muestra y `modify_spanning_header()` para titular formalmente la división de los grupos.
+
+```{r}
+# Construcción de la "Tabla 1" Epidemiológica Definitiva
+tabla_1 = data_pie_diabetico_0 |> 
+  select(edad, sexo, imc, tiempo_de_enfermedad, hipertensión, obesidad, grupo) |> 
+  tbl_summary(by = grupo) |> 
+  modify_spanning_header(all_stat_cols() ~ "**Cohorte de Estudio**") |>
+  add_overall() 
+
+# Visualización de la tabla en el documento
+tabla_1
+```
+
+## 9.1 Exportando la tabla
+
+Utilizaremos la función `as_flex_table()` para transformar el objeto informático a un formato compatible, y `save_as_docx()` del paquete `flextable` para guardarla directamente en nuestro directorio de trabajo como un archivo de Word.
+
+```{r}
+# Conversión y exportación de resultados a formato Word
+tabla_1_flex = as_flex_table(tabla_1) 
+save_as_docx(tabla_1_flex, path = "tabla_1_pie_diabetico.docx") 
+```
+
+![](images/clipboard-3387163523.png)
+
+***UN EXTRA POR QUÉ ESTABA INTERESANTE EL TRABAJO:***
+
+# 10. Análisis descriptivo
+
+Como paso final de nuestro análisis descriptivo, nuestro equipo considera pertinente evaluar si existe una relación lineal entre las principales variables continuas del historial de nuestros pacientes. Para ello, ejecutaremos una matriz de correlación de Pearson.
+
+Seleccionaremos variables clínicas clave (edad, Índice de Masa Corporal, presión arterial sistólica y urea). En esta matriz, un valor cercano a_1 indica una correlación positiva fuerte (ambas variables suben juntas), un valor cercano a 1 indica una correlación negativa, y un valor cercano a 0 implica que no existe relación matemática entre ellas. Empleamos `drop_na()` para asegurar que el cálculo matemático se realice únicamente con historiales completos.
+
+```{r}
+data_pie_diabetico |> 
+  select(edad, imc, presión_arterial_sistólica, urea) |> 
+  drop_na() |> 
+  cor() |> 
+  round(2) # Redondeamos a 2 decimales para facilitar la lectura clínica
+```
+
+***"La matriz nos demuestra que a mayor edad en nuestra muestra, los pacientes tienden a presentar niveles más altos de presión sistólica"***.
+
+GRACIAS
+
+```{r}
+message("¡MUCHAS GRACIAS!")
+```

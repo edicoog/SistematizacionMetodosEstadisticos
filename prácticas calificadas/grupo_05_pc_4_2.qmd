@@ -1,0 +1,365 @@
+---
+title: "Práctica Calificada 4: Imputación Múltiple con MICE"
+author: 
+  - "Oscco Gonzales, Edith"
+  - "Ormeño Mendoza, Kiara"
+  - "Escola Encarnación, Brandon"
+  - "Ugarte Magallanes, Clarivel"
+format:
+  html:
+    toc: true
+    toc-title: "Contenido"
+---
+
+# PRÁCTICA CALIFACADA 4-2
+
+# Imputación Múltiple con MICE
+
+# Ejecutar una sola vez
+
+```{r}
+#| eval: false
+install.packages("mice")
+install.packages("ggmice")
+install.packages("naniar")
+install.packages("VIM")
+```
+
+ACTIVAMOS LAS FUNCIONES
+
+```{r}
+library(mice)
+library(ggmice)
+library(naniar)
+library(VIM)
+library(tidyverse)
+library(here)
+library(rio)
+library(gtsummary)
+```
+
+# Diagnóstico y patrones de datos perdidos
+
+Importamos la cohorte clínica `complicaciones_pie_diab.csv` y cuantificamos los valores ausentes por variable.
+
+```{r}
+datos_pie <- import(here("data", "complicaciones_pie_diab.csv"))
+```
+
+```{r}
+# Conteo de valores perdidos por variable
+colSums(is.na(datos_pie))
+```
+
+Dado que la variable desenlace (`amputación`) no presentó valores perdidos, las proporciones se mantienen idénticas tras la imputación, confirmando que el algoritmo preservó íntegra la estructura del desenlace.
+
+Seleccionamos las variables clínicas que formarán parte de nuestro modelo multivariado. Incluimos tanto las variables con datos faltantes como aquellas que están completas, ya que estas últimas actúan como predictores clave para estimar los valores ausentes con mayor precisión.
+
+```{r}
+input_data <- datos_pie |>
+  select(
+    edad,
+    tiempo_de_enfermedad,
+    presión_arterial_sistólica,
+    presión_arterial_diastólica,
+    imc,
+    urea,
+    num_comorbilidades,
+    amputación
+  ) |>
+  mutate(amputación = as.factor(amputación))       
+```
+
+### Mapa de patrones de ausencia (`ggmice`)
+
+```{r}
+ggmice::plot_pattern(
+  input_data,
+  square = TRUE,
+  rotate = TRUE
+)
+```
+
+Las celdas rosadas representan datos faltantes (`NA`) y las azules datos observados. El eje inferior muestra el total de valores perdidos por variable y el eje derecho detalla cuántos pacientes presentan ausencias simultáneas en múltiples parámetros.
+
+## Radiografía porcentual y combinaciones de ausencia (`naniar`)
+
+Complementamos el diagnóstico inicial cuantificando el porcentaje exacto de pérdida por variable (`vis_miss`) y evaluando qué biomarcadores tienden a faltar juntos en los mismos pacientes mediante un gráfico *UpSet* (`gg_miss_upset`).
+
+### 
+
+1.  Porcentaje exacto de datos perdidos ordenado de mayor a menor
+
+```{r}
+vis_miss(input_data, sort_miss = TRUE) +
+  labs(title = "Porcentaje exacto de valores perdidos por variable clínica")
+
+#2. Intersecciones de ausencia simultánea
+gg_miss_upset(input_data)
+```
+
+`vis_miss` muestra la proporción global de datos faltantes en la cohorte, mientras que el gráfico *UpSet* permite identificar si la ausencia de un examen de laboratorio coincide sistemáticamente con la falta de otro registro clínico.
+
+# Evaluación del mecanismo de pérdida (MCAR vs. MAR)
+
+Antes de imputar, debemos comprobar si los pacientes con datos perdidos difieren clínicamente de aquellos con registros completos. Si existen diferencias, el mecanismo no es completamente al azar (no es MCAR) y el análisis de casos completos sesgaría los resultados.
+
+## Comparación de participantes con y sin valores perdidos (`gtsummary`)
+
+```{r}
+theme_gtsummary_journal("jama")
+theme_gtsummary_language(language = "es")
+```
+
+#### 
+
+```{r}
+# Cambia 'urea' e 'imc' si tus dos variables con más NAs son otras
+tabla_urea <- input_data |>
+  mutate(missing = factor(
+    is.na(urea),
+    levels = c(FALSE, TRUE),
+    labels = c("Completos", "Con NA")
+  )) |>
+  tbl_summary(
+    by = missing,
+    statistic = list(
+      all_continuous() ~ "{mean} ({sd})",
+      all_categorical() ~ "{n} ({p}%)"
+    )
+  ) |>
+  add_p() |>
+  bold_labels()
+
+tabla_imc <- input_data |>
+  mutate(missing = factor(
+    is.na(imc),
+    levels = c(FALSE, TRUE),
+    labels = c("Completos", "Con NA")
+  )) |>
+  tbl_summary(
+    by = missing,
+    statistic = list(
+      all_continuous() ~ "{mean} ({sd})",
+      all_categorical() ~ "{n} ({p}%)"
+    )
+  ) |>
+  add_p() |>
+  bold_labels()
+
+tbl_merge(
+  tbls = list(tabla_urea, tabla_imc),
+  tab_spanner = c("**Ausencia en Urea**", "**Ausencia en IMC**")
+) |>
+  modify_caption("**Comparación clínica según presencia de valores perdidos**")
+```
+
+## Prueba formal de MCAR de Little (`naniar`)
+
+Para validar estadísticamente el mecanismo de pérdida más allá de la inspección visual de promedios, aplicamos la prueba de Chi-cuadrado de Little mediante `mcar_test()`.
+
+```{r}
+input_data |>
+  select(where(is.numeric)) |>
+  mcar_test()
+```
+
+Un valor $p < 0.05$ rechaza la hipótesis nula de pérdida completamente al azar (MCAR), confirmando matemáticamente que eliminar a los pacientes incompletos distorsionaría los resultados y que la imputación múltiple es necesaria.
+
+## Evaluación visual de dependencia mediante Gráfico de Márgenes (`VIM`)
+
+El gráfico de márgenes compara la distribución de un biomarcador (IMC) separando a los pacientes que tienen dato observado en otra variable (urea, en azul) frente a quienes tienen dato perdido (en rojo).
+
+```{r}
+VIM::marginplot(
+  input_data[, c("imc", "urea")],
+  col = c("blue", "purple", "#E7B800"),
+  pch = 19,
+  main = "Gráfico de Márgenes: Distribución observada (azul) vs. ausente (rojo)"
+)
+```
+
+Si las medianas de las cajas azules y rojas en los márgenes no coinciden, se confirma visualmente que la ausencia de un dato depende de los valores observados en otra variable clínica (mecanismo MAR), relación que MICE aprovechará para realizar imputaciones precisas.
+
+# Imputación Múltiple mediante Ecuaciones Encadenadas (MICE)
+
+## Inspección de la matriz de predictores y métodos (`plot_pred`)
+
+Inicializamos `mice()` sin iteraciones (`maxit = 0`) para verificar qué método asigna automáticamente a cada variable (`"pmm"` para continuas, `"logreg"` para binarias y `""` para completas) y visualizar la matriz de predictores.
+
+```{r}
+init <- mice(input_data, maxit = 0)
+metodos <- init$method
+matriz_pred <- init$predictorMatrix
+
+# Métodos asignados por variable
+metodos
+
+# Visualización de la matriz de predictores
+ggmice::plot_pred(matriz_pred, rotate = TRUE)
+```
+
+Cada fila indica una variable a imputar y cada columna los predictores activos (valor 1). Esto asegura que el modelo de imputación sea tan complejo como el análisis clínico final.
+
+## Generación de las 20 bases imputadas
+
+Ejecutamos el algoritmo generando `m = 20` conjuntos de datos imputados con `maxit = 20` iteraciones encadenadas y una semilla fija (`seed = 123`) para garantizar la reproducibilidad científica.
+
+```{r}
+data_imputada <- mice(
+  input_data,
+  m = 20,
+  method = metodos,
+  predictorMatrix = matriz_pred,
+  maxit = 20,
+  seed = 123,
+  print = FALSE
+)
+
+data_imputada
+```
+
+# Diagnóstico y validación de los datos imputados
+
+Antes de ajustar modelos de regresión, verificamos que los valores imputados sean biológicamente plausibles y que el algoritmo haya convergido adecuadamente.
+
+## Plausibilidad biológica por imputación (`ggmice`)
+
+Comparamos la distribución de los datos reales observados (imputación 0, en azul) frente a las 20 imputaciones generadas.
+
+```{r}
+ggmice(data_imputada, aes(x = .imp, y = urea)) +
+  geom_jitter(height = 0, width = 0.25, alpha = 0.4) +
+  geom_boxplot(width = 0.5, size = 0.8, alpha = 0.55, outlier.shape = NA) +
+  labs(
+    title = "Plausibilidad de las 20 imputaciones: Urea Sérica",
+    x = "Número de imputación (0 = Observado)",
+    y = "Urea Sérica"
+  )
+```
+
+## Diagnóstico de convergencia (`plot`)
+
+Inspeccionamos los *traceplots* de la media y desviación estándar a lo largo de las 20 iteraciones para confirmar la estabilidad matemática del algoritmo.
+
+```{r}
+plot(data_imputada)
+```
+
+Las cadenas se entrelazan de forma homogénea sin tendencias crecientes ni decrecientes marcadas, confirmando una convergencia saludable.
+
+## Comparación de curvas de densidad (`densityplot`)
+
+Superponemos la curva de densidad de los valores reales observados (línea azul) con las 20 distribuciones imputadas (líneas magentas).
+
+```{r}
+densityplot(data_imputada)
+```
+
+Las curvas imputadas replican la forma y el rango clínico de los datos observados, descartando la generación de valores atípicos o biológicamente imposibles.
+
+## Verificación de proporciones en variables categóricas
+
+```{r}
+data_imputada_l <- complete(data_imputada, "long", include = TRUE) |>
+  mutate(imputed = factor(
+    .imp > 0,
+    levels = c(FALSE, TRUE),
+    labels = c("Observado", "Imputado")
+  ))
+
+prop.table(table(data_imputada_l$amputación, data_imputada_l$imputed), margin = 2)
+```
+
+# Modelamiento multivariado y Análisis de Sensibilidad
+
+## Combinación mediante Reglas de Rubin (`with` + `pool`)
+
+Ajustamos el modelo de regresión logística multivariada en cada una de las 20 bases imputadas con `with()` y combinamos las estimaciones y errores estándar mediante `pool()`.
+
+```{r}
+modelo_imputado <- with(
+  data_imputada,
+  glm(
+    amputación ~ edad + tiempo_de_enfermedad + presión_arterial_sistólica +
+      presión_arterial_diastólica + imc + urea + num_comorbilidades,
+    family = binomial(link = "logit")
+  )
+)
+
+# Odds Ratios e IC 95% combinados bajo Reglas de Rubin
+summary(pool(modelo_imputado), conf.int = TRUE, exponentiate = TRUE) |>
+  select(term, estimate, conf.low, conf.high, p.value)
+```
+
+## Auditoría de incertidumbre: Fracción de Información Perdida (`fmi`)
+
+Extraemos la **Fracción de Información Perdida (`fmi`)** y el **Aumento Relativo de la Varianza (`riv`)** del objeto combinado para auditar cuánta incertidumbre introdujeron los datos faltantes en cada predictor.
+
+```{r}
+pool(modelo_imputado)$pooled |>
+  select(term, estimate, riv, fmi) |>
+  mutate(
+    fmi_porcentaje = round(fmi * 100, 1),
+    riv = round(riv, 3),
+    estimate = round(estimate, 3)
+  ) |>
+  select(Variable = term, Coeficiente = estimate, RIV = riv, `FMI (%)` = fmi_porcentaje)
+```
+
+El indicador **FMI (%)** cuantifica la proporción de la varianza del estimado atribuible a los datos ausentes. Valores moderados o bajos confirman que `m = 20` imputaciones fueron suficientes para estabilizar las estimaciones del modelo.
+
+## Análisis de sensibilidad: Casos Completos vs. Imputación Múltiple
+
+Comparamos lado a lado el modelo tradicional (eliminando pacientes con `NA`) frente al modelo imputado con MICE para evaluar el impacto real de la imputación sobre los Odds Ratios y la precisión de los intervalos de confianza.
+
+```{r}
+
+# 1. Modelo tradicional (Análisis de Casos Completos)
+tabla_casos_completos <- glm(
+  amputación ~ edad + tiempo_de_enfermedad + presión_arterial_sistólica +
+    presión_arterial_diastólica + imc + urea + num_comorbilidades,
+  data = input_data,
+  family = binomial(link = "logit")
+) |>
+  tbl_regression(
+    exponentiate = TRUE,
+    label = list(
+      edad ~ "Edad (años)",
+      tiempo_de_enfermedad ~ "Tiempo de enfermedad (años)",
+      presión_arterial_sistólica ~ "PAS (mmHg)",
+      presión_arterial_diastólica ~ "PAD (mmHg)",
+      imc ~ "IMC (kg/m²)",
+      urea ~ "Urea sérica",
+      num_comorbilidades ~ "N° de comorbilidades"
+    )
+  ) |>
+  bold_p(t = 0.05)
+
+# 2. Modelo con Imputación Múltiple (MICE)
+tabla_mice <- modelo_imputado |>
+  tbl_regression(
+    exponentiate = TRUE,
+    label = list(
+      edad ~ "Edad (años)",
+      tiempo_de_enfermedad ~ "Tiempo de enfermedad (años)",
+      presión_arterial_sistólica ~ "PAS (mmHg)",
+      presión_arterial_diastólica ~ "PAD (mmHg)",
+      imc ~ "IMC (kg/m²)",
+      urea ~ "Urea sérica",
+      num_comorbilidades ~ "N° de comorbilidades"
+    )
+  ) |>
+  bold_p(t = 0.05)
+
+# 3. Fusión comparativa en formato publicación JAMA
+tbl_merge(
+  tbls = list(tabla_casos_completos, tabla_mice),
+  tab_spanner = c("**Casos Completos (Sin imputar)**", "**Imputación Múltiple (MICE)**")
+) |>
+  modify_caption("**Análisis de sensibilidad: Regresión logística sin imputar vs. MICE**")
+```
+
+# Conclusión
+
+La implementación integral de la imputación múltiple con MICE permitió conservar la totalidad de los pacientes de la cohorte de pie diabético, evitando la pérdida de poder estadístico propia del análisis de casos completos. El diagnóstico del mecanismo de pérdida (`vis_miss`, `mcar_test` y `marginplot`), junto con la validación de convergencia (`plot`), plausibilidad (`ggmice`) y distribución (`densityplot`), respaldó la robustez matemática y biológica de las 20 bases generadas. Finalmente, la auditoría de la Fracción de Información Perdida (`fmi`) y el análisis de sensibilidad demostraron que combinar las estimaciones mediante las Reglas de Rubin proporciona medidas de asociación más precisas y confiables para la toma de decisiones clínicas.

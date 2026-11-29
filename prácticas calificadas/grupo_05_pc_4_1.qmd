@@ -1,0 +1,308 @@
+---
+title: "Práctica Calificada "
+author: 
+  - "Oscco Gonzales, Edith"
+  - "Ormeño Mendoza, Kiara"
+  - "Escola Encarnación, Brandon"
+  - "Ugarte Magallanes, Clarivel"
+format: html
+editor: visual
+---
+
+# PRACTICA CALIFICADA
+
+#Métodos de agrupamiento usando Machine Learning"
+
+## Instalar y cargar los paquetes
+
+Doctor, como primer paso prepararemos nuestro entorno de trabajo instalando (si fuese necesario) y activando los paquetes especializados para Machine Learning y visualización de agrupamientos.
+
+```{r}
+install.packages("factoextra")
+install.packages("cluster")
+```
+
+### Añadido para el perfilamiento clínico final
+
+```{r}
+library(factoextra)
+library(cluster)
+library(here)
+library(rio)
+library(tidyverse)
+library(gtsummary)
+```
+
+# 1 aplicaremos Machine Learning
+
+En la investigación epidemiológica de enfermedades crónicas, como la diabetes mellitus, recolectamos decenas de parámetros por paciente. Analizarlas de una en una puede hacernos perder de vista "patrones ocultos" o perfiles de riesgo globales.
+
+Las técnicas de agrupamiento (Clustering), como modelos no supervisados de Machine Learning, nos permiten introducir múltiples variables simultáneamente para que el algoritmo agrupe a los pacientes basándose en su similitud matemática y clínica. Los grupos encontrados pueden ser usados para descubrir subtipos de la enfermedad y personalizar los triajes.
+
+# 2 Análisis de agrupamiento jerárquico (Hierarchical Clustering)
+
+## 2.1 Sobre el problema para esta sesión
+
+El objetivo de este ejercicio es aplicar el método de agrupamiento jerárquico a nuestra cohorte de pacientes con riesgo de **complicaciones por pie diabético**. Buscaremos identificar "fenotipos" o grupos de pacientes que compartan características similares en cuanto a su estado de salud basal (edad, IMC, presiones arteriales, función renal), lo que nos permitirá proponer posibles categorías de riesgo diferenciadas.
+
+## 2.2 El dataset para esta sesión
+
+Importamos nuestro dataset `complicaciones_pie_diab.csv`.
+
+```{r}
+datos_pie <- import(here("data", "complicaciones_pie_diab.csv"))
+```
+
+## 2.3 Preparación de los datos
+
+### 2.3.1 Filtrado de datos numéricos
+
+Los algoritmos espaciales calculan distancias matemáticas, por lo que **solo admiten variables continuas/numéricas** sin datos perdidos (`NA`). Para nuestra cohorte clínica de pie diabético, seleccionaremos los principales biomarcadores y signos vitales continuos. Estableceremos el `id` del paciente como el nombre de la fila.
+
+```{r}
+datos_ml <- datos_pie |> 
+  select(edad, presión_arterial_sistólica, presión_arterial_diastólica, imc, urea, num_comorbilidades) |> 
+  drop_na() |> 
+  mutate(id_nuevo = row_number()) |> 
+  column_to_rownames("id_nuevo")
+```
+
+### 2.3.2 La importancia de estandarizar
+
+Si agrupamos a un paciente considerando su IMC (que va de 20 a 40 kg/m²) y su presión sistólica (que va de 90 a 180 mmHg), la presión dominará el algoritmo simplemente porque sus números son más grandes, generando sesgos. Para evitarlo, aplicamos la función `scale()`, estandarizando todas las variables (media cero y desviación estándar uno).
+
+```{r}
+datos_escalados <- scale(datos_ml)
+```
+
+```{r}
+head(datos_escalados)
+```
+
+## 2.4 Cálculo de distancias
+
+La función `dist()` medirá la distancia euclidiana entre cada par posible de pacientes en nuestro dataset multidimensional.
+
+```{r}
+dist_pie_data <- dist(datos_escalados, method = "euclidean")
+```
+
+### 2.4.1 Visualizando las distancias euclidianas con un mapa de calor
+
+Usamos la función `fviz_dist()` para crear un mapa de calor y detectar preliminarmente la formación de bloques o grupos de pacientes similares (áreas oscuras/rojas).
+
+```{r}
+
+fviz_dist(dist_pie_data, gradient = list(low = "#FC4E07", mid = "white", high = "#2E9FDF"))
+```
+
+## 2.5 El método de agrupamiento: función de enlace (linkage)
+
+Utilizaremos el método de **varianza mínima de Ward**, uno de los más recomendados en biometría médica, ya que busca minimizar la varianza dentro de cada grupo para que los clústeres sean lo más compactos y clínicamente coherentes posible.
+
+```{r}
+enlace_ward <- hclust(d = dist_pie_data, method = "ward.D2")
+```
+
+## 2.7 Dendrogramas para la visualización de patrones
+
+Generamos nuestro árbol jerárquico. Cuanto más abajo se unen los pacientes, mayor es su similitud clínica.
+
+```{r}
+fviz_dend(enlace_ward, cex = 0.5, main = "Dendrograma de Pacientes con Pie Diabético")
+```
+
+## 2.8 Cortando el árbol: ¿Cuántos grupos clínicos se formaron?
+
+Tras analizar visualmente la altura de las ramas principales del dendrograma, podemos inferir la presencia de **3 fenotipos principales**. Aplicamos el argumento `k = 3` para colorearlos.
+
+## 2.8 Cortando el árbol: ¿Cuántos grupos clínicos se formaron?
+
+Tras analizar visualmente la altura de las ramas principales del dendrograma, podemos inferir la presencia de **3 fenotipos principales**. Aplicamos el argumento `k = 3` para colorearlos.
+
+```{r}
+fviz_dend(enlace_ward, 
+          k = 3,
+          cex = 0.5,
+          k_colors = c("#2E9FDF", "#E7B800", "#FC4E07"),
+          color_labels_by_k = TRUE, 
+          rect = TRUE,
+          main = "Clústeres Jerárquicos en Pie Diabético")
+
+```
+
+# 3 Agrupamiento con el algoritmo K-Means
+
+Para consolidar el análisis exploratorio, ejecutaremos **K-Means**, el algoritmo no supervisado más utilizado en ciencia de datos de salud. Buscará "K" centroides para minimizar iterativamente la dispersión intragrupo.
+
+## 3.2 Estimando el número óptimo de clusters (El Método del Codo)
+
+Para justificar de forma rigurosa la elección de 3 grupos, graficaremos la suma de cuadrados dentro de los clústeres (WSS) con `fviz_nbclust()`.
+
+```{r}
+fviz_nbclust(datos_escalados, kmeans, nstart = 25, method = "wss") + 
+  geom_vline(xintercept = 3, linetype = 2) +
+  labs(title = "Método del Codo para determinar 'K' óptimo")
+```
+
+*Interpretación:* La curva forma una "rodilla" o quiebre estadístico evidente en el K=3, confirmando matemáticamente que agrupar a nuestros pacientes en 3 fenotipos reduce eficientemente el error.
+
+## 3.3 Cálculo del agrupamiento k-means
+
+Ejecutamos el algoritmo K-means indicándole que busque 3 clústeres. Usamos `nstart = 25` para garantizar la estabilidad de los centros clínicos.
+
+```{r}
+set.seed(123) # Fijamos semilla para reproducibilidad científica
+km_res <- kmeans(datos_escalados, centers = 3, nstart = 25)
+km_res
+```
+
+## 3.4 Visualización de los clústeres k-means (Análisis de Componentes Principales)
+
+El algoritmo ha resumido nuestras 7 variables clínicas en 2 "Componentes Principales" (Dimensiones) para poder graficarlas en 2D con `fviz_cluster()`.
+
+```{r}
+fviz_cluster(
+  km_res,
+  data = datos_escalados,
+  palette = c("#2E9FDF", "#E7B800", "#FC4E07"),
+  ellipse.type = "euclid",
+  repel = TRUE,
+  ggtheme = theme_minimal(),
+  main = "Clústeres K-Means: Fenotipos de Pie Diabético"
+)
+```
+
+## 3.4 Validación Matemática: Análisis de Silueta
+
+Doctor, para garantizar el rigor científico de nuestro modelo, no basta con formar los grupos; debemos validar su consistencia interna. Aplicaremos el **Análisis de Silueta** (`silhouette`), el cual mide qué tan similar es un paciente a su propio fenotipo comparado con los otros.
+
+Valores cercanos a 1 indican que el paciente está perfectamente clasificado, mientras que valores negativos sugerirían pacientes "fronterizos" o atípicos.
+
+```{r}
+# 1. Calculamos el coeficiente de silueta usando los clústeres y la matriz de distancias
+silueta_kmeans <- silhouette(km_res$cluster, dist_pie_data)
+
+# 2. Generamos el gráfico de validación
+fviz_silhouette(silueta_kmeans, 
+                palette = c("#2E9FDF", "#E7B800", "#FC4E07"), 
+                ggtheme = theme_minimal(),
+                title = "Análisis de Silueta: Calidad del Agrupamiento K-Means"
+                )
+```
+
+Interpretación Clínica: El gráfico nos muestra la anchura de silueta promedio del modelo. Si la gran mayoría de las barras apuntan hacia arriba (valores positivos) y cruzan la línea punteada promedio, confirmamos matemáticamente que nuestros fenotipos clínicos de pie diabético son consistentes, estables y los pacientes han sido clasificados correctamente, minimizando el riesgo de errores en un futuro triaje automatizado.
+
+# 4. Análisis de Componentes Principales (PCA)
+
+Doctor, complementar el agrupamiento con un Análisis de Componentes Principales (PCA) es fundamental para la reducción de la dimensionalidad manteniendo la mayor cantidad de varianza posible. Esta técnica transforma los datos complejos en conocimiento clínico valioso permitiéndonos observar cómo las variables vectoriales interactúan con los pacientes.
+
+```{r}
+# Calculamos las componentes principales
+res_pca <- prcomp(datos_escalados, scale = FALSE)
+
+# Generamos el Biplot de PCA según el estándar académico
+fviz_pca_biplot(res_pca, 
+                repel = TRUE,
+                col.var = "#FC4E07", # Color para las variables clínicas (vectores)
+                col.ind = "#2E9FDF", # Color para los pacientes (puntos)
+                title = "Biplot de PCA: Pacientes según variables clínicas"
+)
+```
+
+## 4.1 Feature Importance: ¿Qué variables determinaron los grupos?
+
+Doctor, en Machine Learning aplicado a la salud es vital interpretar las decisiones del algoritmo. Utilizaremos el análisis de contribución (`fviz_contrib`) para identificar cuáles fueron los predictores clínicos que tuvieron el mayor "peso matemático" para separar a los pacientes en sus respectivos fenotipos.
+
+```{r}
+fviz_contrib(res_pca, 
+             choice = "var", 
+             axes = 1, 
+             top = 6, # Mostrará las variables más importantes
+             fill = "#FC4E07", 
+             color = "#000000",
+             title = "Importancia de Variables (Feature Importance)",
+             ggtheme = theme_minimal()
+             )
+```
+
+#Interpretación: La línea punteada roja marca el umbral de contribución esperada (el promedio). Las barras que superan esta línea revelan a los determinantes principales; es decir, las variables clínicas que la Inteligencia Artificial consideró como las más críticas y de mayor varianza para segmentar exitosamente a nuestra cohorte de pie diabético. \## 4.2 Gráfico de Sedimentación (Scree Plot)
+
+Doctor, para justificar matemáticamente el uso de nuestro Biplot bidimensional, analizaremos la varianza explicada por los componentes principales.
+
+```{r}
+fviz_eig(res_pca, 
+         addlabels = TRUE, 
+         ylim = c(0, 50),
+         main = "Varianza Retenida por cada Dimensión Clínica (Scree Plot)",
+         barfill = "#2E9FDF",
+         barcolor = "#2E9FDF",
+         ggtheme = theme_minimal()
+         )
+```
+
+Interpretación: Las barras muestran el porcentaje de información (varianza) original que logra retener cada componente. Al sumar las dos primeras dimensiones (Componente 1 y 2), capturamos la mayor parte de la variabilidad clínica de los pacientes, justificando su uso para el mapeo en 2D sin perder datos críticos.
+
+# parte mia:
+
+# Perfilamiento Clínico de los Fenotipos
+
+Doctor, la literatura médica actual señala que la Inteligencia Artificial no debe quedarse solo en gráficos. Para dar **verdadera utilidad clínica** a estos 3 clústeres formados por la máquina, debemos responder: *¿Quiénes son realmente los pacientes de cada grupo?*
+
+Extraeremos las "etiquetas" (del 1 al 3) que generó el algoritmo K-Means, las uniremos a los datos reales de los pacientes y evaluaremos las diferencias significativas utilizando `gtsummary`
+
+## 1. Recuperamos la data original limpia y le pegamos el número de Cluster del K-Means
+
+```{r}
+datos_perfilados <- datos_ml |> 
+  mutate(Fenotipo_Clinico = as.factor(km_res$cluster))
+```
+
+## 2. Formateamos en calidad publicación JAMA
+
+```{r}
+theme_gtsummary_journal("jama")
+theme_gtsummary_language(language = "es")
+```
+
+## 3. Construimos la Tabla de Perfilamiento
+
+```{r}
+datos_perfilados |> 
+  tbl_summary(
+    by = Fenotipo_Clinico,
+    statistic = list(all_continuous() ~ "{mean} ({sd})"),
+    label = list(
+      edad ~ "Edad (Años)",
+      presión_arterial_sistólica ~ "PAS (mmHg)",
+      presión_arterial_diastólica ~ "PAD (mmHg)",
+      imc ~ "Índice de Masa Corporal",
+      urea ~ "Urea Sérica",
+      num_comorbilidades ~ "Número de Comorbilidades"
+    )
+  ) |> 
+  add_p() |> 
+  add_overall() |> 
+  modify_caption("**Perfilamiento Clínico de los 3 Fenotipos descubiertos por Machine Learning**")
+```
+
+# Conclusión
+
+Al fusionar la Inteligencia Artificial (K-Means) con la estadística inferencial tradicional, logramos identificar perfiles clínicos únicos. En la tabla superior podemos observar (mediante los p-valores) qué variables vitales diferencian críticamente a los grupos descubiertos. Esto nos permite evolucionar hacia una medicina personalizada, determinando qué clúster (Ej. los más añosos, o los de mayor IMC y PAS) requiere intervenciones preventivas más agresivas para evitar la amputación.
+
+#4. Visualización de Biomarcadores Clave por Fenotipo (Boxplot) Finalmente, para complementar nuestra tabla epidemiológica y dotarla de un impacto puramente visual, utilizaremos ggplot2 para comparar la distribución de un factor de riesgo crítico (el Índice de Masa Corporal) entre los 3 clústeres descubiertos por la Inteligencia Artificial.
+
+```{r}
+ggplot(datos_perfilados, aes(x = Fenotipo_Clinico, y = imc, fill = Fenotipo_Clinico)) +
+  geom_boxplot(alpha = 0.8, color = "black", outlier.color = "red", outlier.shape = 16) +
+  scale_fill_manual(values = c("#2E9FDF", "#E7B800", "#FC4E07")) +
+  theme_minimal() +
+  labs(title = "Distribución del Índice de Masa Corporal (IMC) por Fenotipo",
+       subtitle = "Evaluación de dispersión y valores atípicos (outliers en rojo)",
+       x = "Fenotipo Clínico (Clúster K-Means)",
+       y = "Índice de Masa Corporal (kg/m²)") +
+  theme(legend.position = "none",
+        plot.title = element_text(face = "bold"))
+```
+
+El diagrama de cajas nos permite identificar rápidamente no solo la mediana del IMC para cada grupo de riesgo, sino también la dispersión de los datos y la presencia de pacientes atípicos (outliers) que podrían requerir un seguimiento individualizado inmediato para prevenir ulceraciones en el pie diabético.

@@ -1,0 +1,340 @@
+---
+TITULO: "GRUPO 05 PC1-2"
+INTEGRANTES:
+  - "OSCCO GONZALES EDITH"
+  - "ORMEÑO MENDOZA KIARA"
+  - "ESCOLA ESCARNACIÓN BRANDON"
+  - "DEL AGUILA GUTIERREZ KENNY"
+  - "CLARIVEL UGARTE MAGALLANES"
+formato: html
+editor: visual
+---
+
+## PRACTICA CALIFICADA 2 ( manejo de variables)
+
+***APECTO ÉTICO: Reconocemos que la base de datos clínica empleada ha sido proporcionada por la cátedra con fines netamente académicos. Nuestro equipo se compromete a realizar un análisis responsable y ético de la información, enfocándonos en el aprendizaje estadístico en salud.***
+
+El desarrollo de la presente sección, nuestro equipo de trabajo aplicará los fundamentos metodológicos abordados durante la tercera semana de clases, cuyo objetivo principal es la inspección, limpieza y preparación de bases de datos.
+
+En el ámbito de las ciencias de la salud, el paso inmediato tras la recolección e importación de un conjunto de datos es su revisión exhaustiva, dado que suelen presentarse errores tipográficos o anomalías de registro que podrían sesgar el análisis estadístico. A fin de contextualizar estos procedimientos, ejecutaremos las técnicas de control de calidad empleando nuestra base de datos sobre **complicaciones de pie diabético**.
+
+## 1. y 2. Activación de paquetes y carga del dataset
+
+Para llevar a cabo el proceso de depuración, utilizaremos la colección de paquetes de `tidyverse` y la librería `janitor`, herramientas diseñadas para estructurar bases de datos bajo un formato *tidy* (ordenado).
+
+En el siguiente bloque emplearemos la función **`library()`** (que se traduce como "biblioteca"). Esta función nos permite activar o "abrir" las herramientas que ya fueron instaladas previamente en el sistema operativo, permitiendo su uso inmediato.
+
+***Nota técnica: Se ha optado por silenciar (comentar con el símbolo `#`) las funciones de instalación (`install.packages`) para evitar que el software invierta tiempo descargando archivos innecesariamente en cada ejecución del reporte.***
+
+```{r}
+# Activación de herramientas para la sesión actual
+library(tidyverse)
+library(janitor)
+library(rio)
+library(here)
+```
+
+Posteriormente, procedemos a importar nuestra matriz de datos. Para ello, empleamos dos funciones clave:
+
+- **`here()`** ("aquí"): Le indica al programa la ruta relativa exacta donde debe localizar el archivo (en nuestro caso, dentro del directorio `data`).
+
+- **`import()`** ("importar"): Ejecuta la acción de extraer la información del archivo tabular hacia el entorno global de RStudio.
+
+```{r}
+# Importación de la base de datos clínica
+data_pie_diabetico = import(here("data", "complicaciones_pie_diab.csv"))
+```
+
+Aunque en RStudio es posible utilizar el signo matemático igual (=), nuestro equipo ha optado por emplear la flecha de asignación estándar (\<-). Esta decisión se alinea con las buenas prácticas y convenciones formales de programación en R, garantizando un código más estructurado, limpio y profesional.
+
+```{r}
+# Importación de la base de datos clínica
+data_pie_diabetico <- import(here("data", "complicaciones_pie_diab.csv"))
+```
+
+## 3. Conversión al objeto *tibble* (*tbl*)
+
+Para garantizar la máxima compatibilidad y eficiencia con el paquete `tidyverse`, es metodológicamente recomendable transformar nuestra base de datos tradicional a un formato de tabla moderno denominado *tibble*.
+
+Para realizar esta conversión aplicamos la función **`as_tibble()`**. Seguidamente, utilizamos la función **`class()`** ("clase") para verificar estructuralmente que el objeto ha sido transformado con éxito. Generaremos una copia denominada `_1` para salvaguardar la integridad de los datos originales.
+
+***NOTA***:
+
+*Al importar información a R, el sistema la lee por defecto como un data frame tradicional. Sin embargo, nuestro equipo ha decidido utilizar la función***`as_tibble()`** *para convertir nuestra matriz en un tibble. Esta estructura moderna y optimizada previene la saturación de la consola al visualizar bases de datos extensas y es el formato estándar requerido por el paquete tidyverse para garantizar que las herramientas de limpieza operen con máxima rapidez y sin errores.*
+
+```{r}
+# Transformación a formato moderno de tabla
+data_pie_diabetico_1 <- as_tibble(data_pie_diabetico)
+
+# Verificación de la estructura de datos
+class(data_pie_diabetico_1)
+```
+
+## 4. Inspeccionando y realizando la limpieza de datos
+
+### 4.1 Dimensiones y exploración preliminar
+
+***Nota metodológica del equipo (De la PC1 a la PC2):** Como antecedente de nuestro trabajo grupal, durante la Práctica Calificada 1 empleamos con éxito el paquete dplyr para realizar procesos de filtrado y recodificación del Índice de Masa Corporal. En esta Práctica Calificada 2, elevamos el nivel analítico aplicando funciones avanzadas de la misma familia tidyverse para realizar un control de calidad exhaustivo de nuestra base de datos clínica sobre complicaciones de pie diabético.*
+
+Para dimensionar correctamente nuestra muestra clínica, implementamos tres funciones de diagnóstico estructural recomendadas en la guía metodológica:
+
+- **`dim()`** (dimensiones): Retorna dos valores numéricos que representan la cantidad exacta de filas (observaciones o pacientes) y columnas (variables clínicas).
+
+- **`str()`** (estructura base): Proporciona un desglose técnico, detallando el tipo de objeto lógico de cada columna de la matriz.
+
+- **`glimpse()`** (vistazo): Es la función especializada del paquete `dplyr` que despliega un resumen vertical del conjunto de datos, permitiendo previsualizar la nomenclatura y los primeros registros de forma ordenada.
+
+```{r}
+# 1. Cálculo numérico de dimensiones (pacientes y variables)
+dim(data_pie_diabetico_1)
+```
+
+```{r}
+# 2. Análisis de la estructura interna base
+str(data_pie_diabetico_1)
+```
+
+```{r}
+# 3. Resumen estructural ordenado (empleando dplyr)
+glimpse(data_pie_diabetico_1)
+
+```
+
+## 4.2 Estandarización de nombres de variables
+
+Los estándares de programación exigen que los nombres de las variables prescindan de espacios, mayúsculas y tildes. Analizaremos dos herramientas clave:
+
+- **`clean_names()`** (*limpiando nombres*): Función perteneciente al paquete `janitor` que se encarga de estandarizar, purificar y unificar automáticamente la nomenclatura de todas las columnas del dataset.
+
+- **`rename()`** (*renombrar*): Permite modificar de manera manual el título de una variable específica, siendo ideal para acortar términos excesivamente largos y facilitar su manipulación en el código.
+
+```{r}
+# 1. Demostración de limpieza automática (Objeto 2)
+data_pie_diabetico_2 <- clean_names(data_pie_diabetico_1)
+```
+
+Nota el contraste. Estos son los nombres de las variables **antes** de aplicar la función `clean_names()`
+
+```{r}
+
+names(data_pie_diabetico_1)
+
+```
+
+```{r}
+names(data_pie_diabetico_2)
+```
+
+### 4.2.1 Cambio manual de una variable específica con `rename()`
+
+En otro escenario, puede que solo sea necesario cambiar el nombre de una variable o unas pocas variables en específico. Para ello, podemos emplear la función `rename()` del paquete `tidyverse`.
+
+La estructura del código para realizar este cambio de nombre de forma directa se muestra a continuación:
+
+```{r}
+# Renombramos otra variable que tenga un nombre largo en la base de datos
+data_pie_diabetico_3 <- rename(data_pie_diabetico_2, presion_sistolica = presion_arterial_sistolica)
+
+# Verificamos los nombres de la nueva base resultante
+names(data_pie_diabetico_3)
+
+```
+
+### 4.2.2 Usando, entendiendo y poniendo en práctica el operador pipe (`|>`)
+
+En R, es posible realizar una serie de operaciones en una misma línea de código sobre un objeto. Si la versión de R que tienes instalada es la 4.1.0 o superior, podemos emplear el operador pipe nativo de R: **`|>`**.
+
+El uso de este operador actúa como una "tubería" o puente secuencial que nos permite encadenar funciones de manera fluida, evitando crear tablas intermedias que saturen la memoria. Sin embargo, si añadiéramos muchas funciones en una sola línea horizontal, el código luciría desordenado. Para solucionarlo y aprender a redactar como profesionales, **pondremos a prueba esta función** empleando saltos de línea con la tecla *Enter*.
+
+A continuación, ejecutamos el código estructurado para verificar su correcta legibilidad:
+
+```{r}
+# Poniendo a prueba el operador pipe con saltos de línea para mayor orden visual
+data_pie_diabetico_3 <- data_pie_diabetico_1 |> 
+  clean_names() |> 
+  rename(presion_sistolica = presion_arterial_sistolica)
+
+# Verificamos la ejecución correcta
+names(data_pie_diabetico_3)
+
+```
+
+Como pudimos observar en esta prueba, el código se ejecuta de la misma forma, pero la gran ventaja de aplicar los saltos de línea es que ahora es mucho más fácil de interpretar visualmente: sabemos exactamente qué línea limpia los nombres y cuál modifica una variable específica.
+
+## 4.3 Eliminación de columnas o filas vacías
+
+En las matrices de datos clínicos es frecuente hallar registros o variables añadidos por error que se encuentran totalmente vacíos. Para asegurar una depuración rigurosa de nuestra muestra, primero transformamos los espacios en blanco a valores perdidos oficiales (`NA`) mediante la función condicional `mutate_if()`, y posteriormente empleamos la función `remove_empty()` del paquete `janitor` para limpiar la tabla de manera eficiente.
+
+```{r}
+# 1. Transformamos celdas vacías o espacios en blanco a valores perdidos NA
+data_pie_diabetico_3 <- mutate_if(data_pie_diabetico_3, is.character, list(~na_if(.,"")))
+
+# 2. Eliminamos filas y columnas totalmente vacías de la base de datos
+data_pie_diabetico_4 <- data_pie_diabetico_3 |> 
+  remove_empty(which = c("rows", "cols"))
+
+# 3. Verificamos las dimensiones tras la depuración de vacíos
+dim(data_pie_diabetico_4)
+```
+
+## 4.4 Corrigiendo errores de tipeo y valores inválidos
+
+Las variables de naturaleza categórica son sumamente comunes en las investigaciones en ciencias de la salud (como el sexo, la presencia de úlceras o el diagnóstico de complicaciones). Sin embargo, durante el ingreso manual de datos suelen filtrarse errores tipográficos (por ejemplo: *"masculin"*, *"f"*, *"masculino"*).
+
+Para inspeccionar la frecuencia de observaciones por cada categoría y detectar posibles anomalías, utilizamos la función `table()` incorporando el argumento `useNA = "ifany"`, lo que nos permite visualizar también los valores perdidos (`NA`).
+
+```{r}
+# Inspección de frecuencias y valores perdidos en la variable sexo
+table(data_pie_diabetico_4$sexo, useNA = "ifany")
+```
+
+Para solucionar estos errores de manera limpia, combinamos las funciones `mutate()` y `case_when()`. Creamos una copia de respaldo (`sexo_orig`) y unificamos los criterios bajo categorías estándar (*"Femenino"* y *"Masculino"*):
+
+```{r}
+# Corrección controlada de niveles categóricos en la variable sexo
+data_pie_diabetico_5 <- data_pie_diabetico_4 |> 
+  mutate(sexo_orig = sexo) |> 
+  mutate(
+    sexo = case_when(
+      sexo_orig == "f" ~ "Femenino",
+      sexo_orig == "Maculino" ~ "Masculino",
+      sexo_orig == "Masculin" ~ "Masculino",
+      sexo_orig == "masculino" ~ "Masculino",
+      TRUE ~ sexo_orig
+    )
+  )
+
+# Verificamos el antes y después de la corrección
+table(data_pie_diabetico_5$sexo_orig, useNA = "ifany")
+table(data_pie_diabetico_5$sexo, useNA = "ifany")
+```
+
+## 4.5 Transformando una variable a tipo factor
+
+Por defecto, R lee las variables de texto como caracteres (`character`). Para optimizar los modelos estadísticos y gráficos clínicos, usamos la función `factor()` (categorizar estadísticamente), definiendo sus `levels` (niveles de origen) y `labels` (etiquetas de presentación).
+
+```{r}
+# Conversión de la variable sexo a factor estructurado
+data_pie_diabetico_5 <- data_pie_diabetico_5 |> 
+  mutate(sexo = factor(sexo,
+                       levels = c("Femenino", "Masculino"),
+                       labels = c("Femenino", "Masculino")))
+
+# Verificamos la clase y los niveles asignados
+class(data_pie_diabetico_5$sexo)
+levels(data_pie_diabetico_5$sexo)
+```
+
+## 4.6 Colapsando una variable en menos niveles
+
+En muchas ocasiones, las necesidades analíticas exigen resumir una variable de múltiples categorías. Para aportar un enfoque clínico original, estratificaremos la edad en umbrales de vulnerabilidad personalizados (cortes a los 40 y 55 años) usando la función condicional `case_when()` y el operador `%in%`.
+
+```{r}
+# Agrupación y colapso de la edad en estratos de riesgo clínico
+data_pie_diabetico_6 <- data_pie_diabetico_5 |> 
+  mutate(
+    edad_grupos = case_when(
+      edad < 40 ~ "Adultos jóvenes (< 40 años)",
+      edad >= 40 & edad < 55 ~ "Riesgo intermedio (40-54 años)",
+      edad >= 55 ~ "Población vulnerable (>= 55 años)",
+      TRUE ~ "Dato faltante"
+    )
+  )
+
+# Verificamos la distribución de la nueva variable colapsada
+table(data_pie_diabetico_6$edad_grupos)
+```
+
+## 4.7 Transformación de valores atípicos a valores perdidos (`NA`)
+
+Los errores en variables numéricas (como registrar valores negativos en tiempos de enfermedad o edades biológicamente imposibles) pueden distorsionar gravemente los estadísticos descriptivos. Para detectarlos, empleamos la función `summary()` y `table()`.
+
+Por ejemplo, examinaremos la variable de tiempo de enfermedad o la edad en búsqueda de anomalías lógicas, transformándolas a `NA` mediante `na_if()` o `case_when()`:
+
+```{r}
+# Resumen estadístico inicial
+summary(data_pie_diabetico_6$tiempo_de_enfermedad)
+
+# Depuración de registros numéricos inválidos o biológicamente imposibles (Objeto 7)
+data_pie_diabetico_7 <- data_pie_diabetico_6 |> 
+  mutate(tiempo_de_enfermedad = case_when(
+    tiempo_de_enfermedad < 0 | tiempo_de_enfermedad > 60 ~ NA_real_,
+    TRUE ~ tiempo_de_enfermedad
+  ))
+
+# Verificamos el resumen corregido
+summary(data_pie_diabetico_7$tiempo_de_enfermedad)
+```
+
+**Interpretación de estadísticos de resumen:** Al aplicar la función `summary()`, el software proporciona de forma automatizada las principales medidas estadísticas de resumen para nuestra variable numérica. Para nuestro control de calidad clínico, analizamos los siguientes indicadores:
+
+- **Min / Max:** Nos indican los valores extremos (mínimo y máximo) de la distribución, fundamentales para comprobar si los datos se mantienen dentro de los rangos biológicamente posibles.
+
+- **Mean (Media):** El promedio aritmético de la muestra.
+
+- **Median (Mediana):** El valor central de los datos. En el ámbito clínico, es una medida de tendencia central más robusta y confiable que el promedio cuando existen distribuciones asimétricas o valores atípicos.
+
+- **1st Qu / 3rd Qu (Cuartiles):** Representan los percentiles 25 y 75. Nos permiten entender la dispersión de la muestra clínica y evaluar la variabilidad de la enfermedad.
+
+- **NA's:** La cuantificación exacta de valores perdidos (datos en blanco o depurados), lo cual es un indicador directo de la calidad del dataset.
+
+## 4.8 Transformando variables numéricas (Escala Logarítmica)
+
+Cuando una variable numérica presenta una distribución muy sesgada hacia la derecha o izquierda (como ocurre frecuentemente con los tiempos de evolución clínica), se suele aplicar una transformación matemática (por ejemplo, el logaritmo neperiano con `log()`) para aproximarla a una distribución normal y hacerla apta para modelos estadísticos avanzados.
+
+```{r}
+# Transformación logarítmica de un marcador de laboratorio clínico (Objeto 8)
+data_pie_diabetico_8 <- data_pie_diabetico_7 |> 
+  mutate(log_urea = log(urea))
+
+# Visualización rápida de los primeros registros transformados
+head(data_pie_diabetico_8$log_urea, 10)
+
+# Gráfico estadístico 
+data_pie_diabetico_8 |>  
+  ggplot(aes(x = log_urea)) +
+  geom_histogram(bins = 10, fill = "pink", color = "black") +
+  labs(title = "Distribución logarítmica de la Urea", y = "Frecuencia", x = "log(Urea)")
+```
+
+## 4.9 Transformando una variable numérica a binaria
+
+Para modelos de riesgo, es frecuente dicotomizar una variable numérica continua. Nosotros transformaremos la **presión sistólica** en una categoría binaria diagnóstica, fijando el umbral de hipertensión en valores iguales o mayores a 140 mmHg mediante operadores lógicos.
+
+```{r}
+# Dicotomización de la presión sistólica para diagnóstico rápido (Objeto 9)
+data_pie_diabetico_9 <- data_pie_diabetico_8 |> 
+  mutate(
+    riesgo_presion = case_when(
+      presion_sistolica < 140 ~ "Normotenso",
+      presion_sistolica >= 140 ~ "Hipertensión Sistólica",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Verificamos la frecuencia de la nueva variable binaria
+table(data_pie_diabetico_9$riesgo_presion)
+```
+
+## 4.10 Clasificación clínica del Estado Nutricional
+
+Como paso adicional para nuestro control de calidad, categorizamos la variable continua del Índice de Masa Corporal (`imc`). Para argumentar esta recodificación con base en **evidencia científica**, hemos aplicado estrictamente los puntos de corte establecidos por la **Organización Mundial de la Salud (OMS)**: Bajo peso (\< 18.5), Normal (18.5 - 24.9), Sobrepeso (25.0 - 29.9) y Obesidad (≥ 30). Esto facilitará futuros estudios de comorbilidad metabólica en la muestra.
+
+```{r}
+# Creación del Objeto 10: Clasificación del IMC
+data_pie_diabetico_10 <- data_pie_diabetico_9 |> 
+  mutate(
+    estado_nutricional = case_when(
+      imc < 18.5 ~ "Bajo peso",
+      imc >= 18.5 & imc < 25 ~ "Normal",
+      imc >= 25 & imc < 30 ~ "Sobrepeso",
+      imc >= 30 ~ "Obesidad",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Verificamos nuestra base de datos final depurada
+table(data_pie_diabetico_10$estado_nutricional)
+```
+
+**Interpretación:** La tabla de frecuencias absolutas nos permite visualizar la distribución del estado nutricional de los pacientes. Al contrastar estos resultados con los criterios de la OMS, logramos identificar claramente la proporción de la muestra que se encuentra en rangos de vulnerabilidad metabólica (sobrepeso y obesidad), lo cual es un factor de riesgo crítico asociado a las complicaciones del pie diabético.

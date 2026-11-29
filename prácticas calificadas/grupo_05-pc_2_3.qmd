@@ -1,0 +1,468 @@
+---
+title: "Práctica Calificada 4 (PC_2_3)"
+author: 
+  - "Oscco Gonzales, Edith"
+  - "Ormeño Mendoza, Kiara"
+  - "Escola Encarnación, Brandon"
+  - "Ugarte Magallanes, Clarivel"
+format: html
+editor: visual
+---
+
+# PRÁCTICA CALIFICADA
+
+# 1. Importación y Preparación de Datos
+
+Activamos las librerías necesarias e importamos nuestra matriz de datos. Además, crearemos la variable categórica "estado nutricional" basada en el IMC, necesaria para el análisis de varianza.
+
+```{r}
+library(tidyverse)
+library(here)
+library(rio)
+library(car)
+library(gtsummary)
+library(flextable)
+library(broom.helpers)
+library(broom)
+```
+
+Una vez cargadas las librerías, procedemos a importar nuestra matriz de datos. Para asegurar un análisis riguroso y sin errores de cálculo, filtramos los registros que contengan valores perdidos (`NA`) en las variables que vamos a estudiar. Finalmente, a partir de la variable continua del IMC, derivamos una nueva variable clínica categórica llamada "estado_nutricional", la cual agrupa a los pacientes en Bajo peso, Normal y Sobrepeso.
+
+```{r}
+# Importamos la base de datos y filtramos valores perdidos
+datos_pie <- import(here("data", "complicaciones_pie_diab.csv")) |>
+  mutate_if(is.character, as.factor)
+```
+
+```{r}
+datos_pie_limpio <- datos_pie |>
+  filter(!is.na(edad) & !is.na(presión_arterial_sistólica) & 
+           !is.na(imc) & !is.na(hipertensión) & !is.na(urea)) |>
+  mutate(estado_nutricional = case_when(
+    imc < 18.5 ~ "Bajo_peso",
+    imc >= 18.5 & imc < 25 ~ "Normal",
+    imc >= 25 ~ "Sobrepeso"
+  )) |>
+  mutate(estado_nutricional = factor(estado_nutricional, 
+                                     levels = c("Bajo_peso", "Normal", "Sobrepeso")))
+```
+
+# 2. Regresión Lineal Simple
+
+**Pregunta de investigación:** ¿Existe una asociación predictiva entre la edad del paciente (variable independiente) y su presión arterial sistólica (variable dependiente o desenlace)?
+
+## 2.1 Visualización de la distribución y tendencia
+
+Antes de ejecutar el modelo matemático, exploramos visualmente el comportamiento de nuestra variable de desenlace. Generamos un histograma para observar cómo se distribuyen los valores de la presión arterial sistólica en nuestra cohorte, marcando con una línea roja el promedio poblacional.
+
+```{r}
+# Histograma del desenlace
+datos_pie_limpio |>  
+  ggplot(aes(x = presión_arterial_sistólica)) +
+  geom_histogram(color = "white", bins = 30) + 
+  labs(y = "Frecuencia", x = "Presión Arterial Sistólica (mmHg)") +
+  geom_vline(xintercept = mean(datos_pie_limpio$presión_arterial_sistólica),
+             color = "darkred", linewidth = 1.5)
+```
+
+A continuación, construimos un gráfico de dispersión (Scatter plot) para evaluar intuitivamente la relación bivariada. Trazamos una línea de tendencia de regresión lineal simple para observar la dirección geométrica de la asociación entre la edad y la presión arterial.
+
+```{r}
+# Gráfico de dispersión con línea de regresión
+ggplot(datos_pie_limpio, aes(x = edad, y = presión_arterial_sistólica)) +
+  geom_point(color = "gray50", alpha = 0.6) +
+  geom_smooth(method = "lm", color = "darkred", linewidth = 1.2) +
+  theme_minimal() +
+  labs(title = "Regresión: Edad vs Presión Arterial Sistólica",
+       x = "Edad (años)",
+       y = "Presión Arterial Sistólica (mmHg)")
+```
+
+### 2.2 Ajuste del modelo de regresión
+
+Para cuantificar matemáticamente esta relación, ajustamos el modelo de Regresión Lineal Simple utilizando la función `lm()`. Imprimimos el resumen estadístico para evaluar el coeficiente de determinación ($R^2$), el coeficiente de la pendiente ($\beta_1$) y el p-valor.
+
+```{r}
+modelo_regresion <- lm(presión_arterial_sistólica ~ edad, data = datos_pie_limpio)
+summary(modelo_regresion)
+```
+
+### 2.3 Reporte formal del modelo
+
+Para presentar estos hallazgos de forma profesional, similar a un artículo científico, utilizamos el paquete `gtsummary` para generar una tabla consolidada..
+
+```{r}
+theme_gtsummary_language("es")
+
+tabla_reporte <- modelo_regresion |> 
+  tbl_regression(intercept = TRUE,
+                 estimate_fun = function(x) style_sigfig(x, digits = 4),
+                 pvalue_fun   = function(x) style_pvalue(x, digits = 3),
+                 label        = list(edad ~ "Edad (años)")) |>
+  modify_caption("Regresión de la Presión Arterial Sistólica en función de la Edad")
+
+tabla_reporte
+```
+
+```{r}
+# Exportación a Word
+tabla_reporte |> 
+  as_flex_table() |> 
+  flextable::save_as_docx(path = "tabla_reporte_regresion.docx")
+```
+
+## 2.4 Interpretación de los resultados
+
+Empleamos un modelo de regresión lineal simple para evaluar la asociación entre la presión arterial sistólica (mg/dL) y la edad (años) usando datos de la cohorte de pie diabético. Aproximadamente el 2.56% de la variación en la presión arterial sistólica fue explicada por la edad del paciente ($R^2 = 0.0256$). Se encontró una asociación positiva significativa entre la presión arterial y la edad ($\beta_1 = 0.2086$; $p = 0.009$). En promedio, por cada año adicional de edad, los pacientes difieren en el promedio de presión arterial sistólica en un incremento de $0.2086$ mmHg.
+
+# 3. Prueba t de Student para muestras independientes
+
+**Pregunta de investigación:** ¿Difiere el Índice de Masa Corporal (IMC) promedio entre los pacientes hipertensos y no hipertensos?
+
+- $H_0$: El IMC promedio es igual en ambos grupos ($\mu_1 = \mu_2$).
+
+- $H_1$: El IMC promedio es diferente entre ambos grupos ($\mu_1 \neq \mu_2$).
+
+## 3.1 Resumen y visualización
+
+Antes de aplicar la prueba inferencial, generamos un resumen estadístico descriptivo para conocer el conteo (n), la media y la desviación estándar del IMC agrupado por la condición de hipertensión.
+
+```{r}
+# Resumen estadístico
+group_by(datos_pie_limpio, hipertensión) |> 
+  summarise(
+    count = n(),
+    mean = mean(imc),
+    sd = sd(imc)
+  )
+```
+
+Complementamos este resumen con un gráfico de cajas (Boxplot) que nos permite visualizar la dispersión de los datos, las medianas y la posible presencia de valores atípicos (outliers) en ambos grupos clínicos.
+
+```{r}
+# Boxplot comparativo
+datos_pie_limpio |>  
+  ggplot(aes(y = imc, x = hipertensión, fill = hipertensión)) +
+  geom_boxplot(alpha = 0.7) +
+  theme_minimal() +
+  labs(y = "Índice de Masa Corporal (IMC)", x = "¿Paciente tiene Hipertensión?")
+```
+
+## 3.2 Evaluación de supuestos
+
+Para garantizar la validez matemática de la prueba t, debemos comprobar dos supuestos clave. Primero, evaluamos la normalidad de la distribución del IMC dentro de cada grupo poblacional utilizando la prueba de Shapiro-Wilk.
+
+```{r}
+datos_pie_limpio |> 
+  filter(hipertensión == "Sí") |> 
+  summarise(shapiro = list(shapiro.test(imc))) |> 
+  pull(shapiro)
+
+datos_pie_limpio |> 
+  filter(hipertensión == "No") |> 
+  summarise(shapiro = list(shapiro.test(imc))) |> 
+  pull(shapiro)
+```
+
+El segundo supuesto crítico es la homogeneidad de varianzas (homoscedasticidad). Para esto, ejecutamos la prueba F (`var.test`) que determinará si las varianzas entre pacientes hipertensos y no hipertensos son estadísticamente iguales.
+
+```{r}
+# Filtramos estrictamente y borramos las categorías fantasma
+datos_pie_limpio <- datos_pie_limpio |>
+  filter(hipertensión %in% c("Sí", "No")) |>
+  droplevels()
+
+# Ahora sí, ejecutamos la prueba F
+var.test(imc ~ hipertensión, data = datos_pie_limpio)
+```
+
+Evaluando los resultados previos, el software adaptará automáticamente la prueba t (aplicando la corrección de Welch si detectara varianzas distintas) para garantizar la solidez estadística.
+
+### 3.3 Ejecución de la prueba t
+
+Con los supuestos evaluados, ejecutamos la prueba t de Student. Cabe destacar que el software RStudio ajustará automáticamente el estadístico (empleando la corrección de Welch si detecta varianzas desiguales) basado en los datos proporcionados.
+
+```{r}
+
+t.test(imc ~ hipertensión, data = datos_pie_limpio)
+```
+
+## 3.4 Interpretación de los resultados
+
+Tras evaluar los estadísticos descriptivos y los supuestos correspondientes, se procedió a realizar la prueba t para muestras independientes. El valor p arrojado por la prueba fue abrumadoramente menor que el nivel de significancia estandarizado $\alpha = 0.05$ ($p < 0.001$). Por lo tanto, rechazamos la hipótesis nula y concluimos que el Índice de Masa Corporal promedio en pacientes con hipertensión es estadísticamente diferente y significativamente mayor al IMC promedio registrado en pacientes sin hipertensión.
+
+# 4. Análisis de Varianza (ANOVA de una vía)
+
+**Pregunta de investigación:** ¿Existe una diferencia significativa en los niveles de función renal (Urea) según el estado nutricional del paciente (Bajo peso, Normal, Sobrepeso)?
+
+- $H_0$: Las medias de urea son iguales en las tres categorías ($\mu_1 = \mu_2 = \mu_3$).
+
+- $H_1$: Al menos una media de urea es diferente a las demás.
+
+## 4.1 Resumen y visualización
+
+Como en el procedimiento anterior, iniciamos resumiendo las medidas de tendencia central y dispersión de la urea sanguínea, segmentadas por las tres categorías de estado nutricional.
+
+```{r}
+group_by(datos_pie_limpio, estado_nutricional) |> 
+  summarise(
+    count = n(),
+    mean = mean(urea),
+    sd = sd(urea),
+    min = min(urea),
+    max = max(urea)
+  )
+```
+
+Visualizamos estas diferencias iniciales a través de un gráfico de cajas, lo cual nos permite observar cómo se distribuye la concentración de urea en cada perfil nutricional.
+
+```{r}
+datos_pie_limpio |>  
+  ggplot(aes(y = urea, x = estado_nutricional, fill = estado_nutricional)) +
+  geom_boxplot(alpha = 0.6) +
+  theme_minimal() +
+  labs(y = "Urea en sangre (mg/dL)", x = "Estado Nutricional")
+```
+
+## 4.2 Evaluación de supuestos
+
+El ANOVA requiere la comprobación de normalidad en todos los subgrupos. Ejecutamos la prueba de Shapiro-Wilk para los niveles de urea en los pacientes con bajo peso, peso normal y sobrepeso de manera independiente.
+
+**Supuesto de Normalidad (Shapiro-Wilk):**
+
+```{r}
+datos_pie_limpio |> filter(estado_nutricional == "Bajo_peso") |> summarise(shapiro = list(shapiro.test(urea))) |> pull(shapiro)
+datos_pie_limpio |> filter(estado_nutricional == "Normal") |> summarise(shapiro = list(shapiro.test(urea))) |> pull(shapiro)
+datos_pie_limpio |> filter(estado_nutricional == "Sobrepeso") |> summarise(shapiro = list(shapiro.test(urea))) |> pull(shapiro)
+```
+
+```{r}
+leveneTest(urea ~ estado_nutricional, data = datos_pie_limpio)
+```
+
+las pruebas de Shapiro-Wilk y de Levene, procedemos con el análisis de varianza correspondiente para evaluar las medias de los grupos.
+
+## 4.3 Ejecución de ANOVA y post-hoc
+
+Procedemos a ajustar el modelo de Análisis de Varianza (ANOVA) utilizando la función `aov()`. Solicitamos el resumen para evaluar el estadístico F y su respectivo p-valor global.
+
+```{r}
+# Ajuste del modelo ANOVA
+res_anova <- aov(urea ~ estado_nutricional, data = datos_pie_limpio)
+summary(res_anova)
+```
+
+Finalmente, de forma metodológica, incluimos el código para la prueba de comparaciones múltiples de Tukey (Tukey HSD). Esta prueba post-hoc se emplea para identificar específicamente qué pares de grupos difieren entre sí, en caso de que el ANOVA global resulte estadísticamente significativo.
+
+```{r}
+# Prueba de Tukey para comparación por pares
+TukeyHSD(res_anova)
+```
+
+## 4.4 Interpretación de los resultados
+
+Dado que el estadístico de la prueba de ANOVA arroja un p-valor de $0.148$, el cual es mayor que el umbral de significancia estipulado de $0.05$, no existe evidencia estadística suficiente para rechazar la hipótesis nula. Podemos concluir clínicamente que no existen diferencias estadísticamente significativas en los niveles medios de urea en sangre entre los distintos perfiles de estado nutricional evaluados. Dado que no existen diferencias a nivel global, los resultados del análisis post-hoc de Tukey HSD no reportan significancia estadística entre ningún par de grupos.
+
+## pluss
+
+```{r}
+# Seleccionamos las variables clínicas más relevantes para la tabla
+tabla_basal <- datos_pie_limpio |>
+  select(edad, sexo, imc, presión_arterial_sistólica, urea, estado_nutricional, hipertensión) |>
+  tbl_summary(
+    by = hipertensión, # Estratificamos (dividimos) por hipertensión
+    statistic = list(all_continuous() ~ "{mean} ({sd})", 
+                     all_categorical() ~ "{n} ({p}%)"),
+    digits = all_continuous() ~ 1
+  ) |>
+  add_p() |> # ¡Esta función calcula Pruebas t y Chi-cuadrado automáticamente!
+  add_overall() |>
+  modify_header(label ~ "**Característica Clínica**") |>
+  modify_spanning_header(c("stat_1", "stat_2") ~ "**Diagnóstico de Hipertensión**") |>
+  modify_caption("**Tabla 1. Características basales de los pacientes con pie diabético**")
+
+# Mostramos la tabla en el documento
+tabla_basal
+```
+
+## 5.1 Interpretación del Plus Clínico
+
+La "Tabla 1" generada nos permite tener una visión epidemiológica global de la cohorte. El software no solo calculó las medias y desviaciones estándar para las variables continuas (como edad y urea) y las frecuencias para las variables categóricas (como sexo y estado nutricional), sino que ejecutó pruebas inferenciales automatizadas (columna p-value). Gracias a esto, podemos confirmar rápidamente nuestros hallazgos anteriores y descubrir nuevos, validando de forma integral el perfil de riesgo de nuestros pacientes con pie diabético.
+
+## PARTE DOS
+
+# 1. Configuración Inicial y Datos
+
+1.2 Cargando los datos Importamos nuestra base de datos de pie diabético. Este dataset incluye información clínica de pacientes, conteniendo datos sobre el desenlace (amputación), y variables como edad, hipertensión, obesidad y número de comorbilidades. #2. Regresión Logística Binaria La regresión logística binaria modela un desenlace (variable dependiente) en función de uno o más predictores. Su principal característica es que el desenlace debe ser dicotómico (dos posibles valores). Nos permite comprobar hipótesis, estimar la magnitud de asociación usando el Odds Ratio (OR) y calcular su intervalo de confianza al 95%.
+
+El problema en este ejercicio: Evaluaremos la relación entre el riesgo de amputación (Sí vs No) y factores clínicos como la hipertensión y la edad biológica.
+
+## 2.1 Preparación de variables
+
+Antes de estimar el OR, convertimos nuestras variables a factor (categóricas) y establecemos el nivel "No" como la categoría basal o de referencia para poder comparar correctamente.
+
+```{r}
+datos_pie_1 <- datos_pie |> 
+  filter(!is.na(amputación) & !is.na(hipertensión) & !is.na(edad)) |> 
+  mutate(hipert = relevel(as.factor(hipertensión), ref = "No"),
+         amputacion = relevel(as.factor(amputación), ref = "No"))
+```
+
+## 2.2 Estimando OR para un predictor categórico (Hipertensión)
+
+Usamos la función glm() con el argumento family = binomial para ajustar el modelo. Luego, exponenciamos el coeficiente para obtener el OR y calculamos su intervalo de confianza. \# Ajuste del modelo
+
+```{r}
+regre_log <- glm(amputacion ~ hipert, family = binomial, data = datos_pie_1)
+summary(regre_log)
+```
+
+# Cálculo del OR y su intervalo de confianza
+
+```{r}
+exp(coef(regre_log)[-1]) 
+exp(confint(regre_log))[-1, , drop=F]
+```
+
+Interpretación: Los pacientes con hipertensión tienen mayores odds de sufrir una amputación (OR = 1.19; IC 95% = 0.59, 2.45). Sin embargo, al cruzar el 1 en su intervalo y tener un valor p mayor a 0.05, esta asociación no es estadísticamente significativa de forma univariada.
+
+## 2.3 Estimando OR para un predictor numérico (Edad)
+
+```{r}
+regre_log_1 <- glm(amputacion ~ edad, family = binomial, data = datos_pie_1)
+
+# Cálculo del OR y su intervalo de confianza
+exp(coef(regre_log_1)[-1])
+exp(confint(regre_log_1)[-1,])
+```
+
+nterpretación: Por cada año adicional de edad, las odds de amputación aumentan levemente un 1% (OR = 1.01; IC 95% = 0.98, 1.04). Nuevamente, este hallazgo aislado no es estadísticamente significativo.
+
+2.4 Reporte de Regresión Logística (gtsummary) Usamos tbl_uvregression() para producir una tabla de formato científico con nuestros resultados univariados.
+
+```{r}
+tabla_reg_logi <- datos_pie_1 |>
+  tbl_uvregression(
+    include = c(edad, hipert),
+    y = amputacion,
+    method = glm,
+    method.args = list(family = binomial),
+    exponentiate = TRUE,
+    conf.int = TRUE,
+    hide_n = TRUE,
+    pvalue_fun = ~ style_pvalue(.x, digits = 3),
+    estimate_fun = ~ style_number(.x, digits = 2),
+    label = list(edad ~ "Edad (años)", hipert ~ "Hipertensión")
+  ) |>
+  bold_labels() |>
+  modify_header(estimate = "**OR no ajustado**", p.value = "**Valor P**") |>
+  modify_caption("**Tabla 1. Factores asociados a la amputación (Regresión Logística)**")
+
+tabla_reg_logi
+```
+
+# 3. Regresión de Poisson
+
+La regresión de Poisson es un modelo para datos de conteo. Se usa cuando la variable dependiente representa una cantidad discreta (número de algo). Aquí, al tomar el exponente del coeficiente, obtenemos la razón de tasas de incidencia o IRR.
+
+El problema en este ejercicio: Evaluaremos la relación entre el número de comorbilidades (variable de conteo) y factores predictivos como la obesidad clínica y la edad.
+
+## 3.1 Preparación y Modelado de Poisson
+
+Filtramos los valores, usamos relevel para la obesidad y ajustamos la regresión de Poisson. Para reportarlo directamente como artículo médico, utilizamos gtsummary. \# Preparación
+
+```{r}
+datos_pie_2 <- datos_pie |> 
+  filter(!is.na(num_comorbilidades) & !is.na(obesidad) & !is.na(edad)) |> 
+  mutate(obesidad = relevel(as.factor(obesidad), ref = "No"))
+```
+
+# Tabla resumen automatizada (Modelos univariados)
+
+```{r}
+tabla_reg_poisson <- datos_pie_2 |>
+  tbl_uvregression(
+    include = c(obesidad, edad),
+    y = num_comorbilidades,
+    method = glm,
+    method.args = list(family = poisson),
+    exponentiate = TRUE,
+    hide_n = TRUE,
+    pvalue_fun = ~ style_pvalue(.x, digits = 3),
+    estimate_fun = ~ style_number(.x, digits = 2),
+    label = list(obesidad ~ "Obesidad Clínica", edad ~ "Edad (años)")
+  ) |>
+  bold_labels() |>
+  bold_p(t = 0.05) |>
+  modify_header(estimate = "**IRR no ajustado**", p.value = "**Valor P**") |>
+  modify_caption("**Tabla 2. Factores predictivos del número de comorbilidades (Poisson)**")
+
+tabla_reg_poisson
+```
+
+Interpretación de los resultados univariados:
+
+Aquellos pacientes con obesidad tienen una tasa significativamente mayor de sumar nuevas comorbilidades, con un IRR de 2.08 (IC 95%: 1.73, 2.50; p \< 0.001).
+
+Un aumento de un año de edad incrementa el conteo de patologías en 1.01 (IC 95%: 1.00, 1.02; p = 0.004).
+
+# *Interpretación de los resultados univariados:*
+
+- Aquellos pacientes con **obesidad** tienen una tasa significativamente mayor de sumar nuevas comorbilidades, con un IRR de 2.08 (IC 95%: 1.73, 2.50; p \< 0.001).
+
+- Un aumento de un año de **edad** incrementa el conteo de patologías en 1.01 (IC 95%: 1.00, 1.02; p = 0.004).
+
+# 4. PLUS METODOLÓGICO: Análisis Multivariado Ajustado
+
+Para superar el sesgo del análisis univariado, evaluamos el impacto real de la obesidad controlando matemáticamente la influencia de la edad del paciente en un modelo multivariado. Unimos ambos análisis utilizando la función `tbl_merge()`.
+
+```{r}
+# 1. Ajustamos el modelo múltiple (Poisson ajustado)
+modelo_multi <- glm(num_comorbilidades ~ obesidad + edad, 
+                    data = datos_pie_2, 
+                    family = "poisson")
+
+# 2. Creamos la tabla del modelo multivariado
+tabla_multi <- tbl_regression(modelo_multi, 
+                              exponentiate = TRUE,
+                              label = list(obesidad ~ "Obesidad Clínica", edad ~ "Edad (años)")) |>
+  bold_labels() |>
+  bold_p(t = 0.05) |>
+  modify_header(estimate = "**IRR Ajustado**")
+
+# 3. Fusionamos Univariado vs Multivariado
+tabla_comparativa <- tbl_merge(
+  tbls = list(tabla_reg_poisson, tabla_multi),
+  tab_spanner = c("**Modelo Crudo**", "**Modelo Ajustado**")
+) |> 
+  modify_caption("**Tabla 3. Asociación multivariada con el número de comorbilidades**")
+
+tabla_comparativa
+```
+
+Incluso al ajustar por la edad biológica en el análisis multivariado, **la obesidad mantiene su fuerte significancia estadística de forma independiente** (IRR Ajustado = 2.06; p \< 0.001). Esto corrobora que la obesidad clínica es el factor de riesgo primario para el desarrollo patológico múltiple en nuestra cohorte de pie diabético.
+
+```{r}
+# 1. Extraemos los resultados matemáticos del modelo multivariado
+resultados_bosque <- tidy(modelo_multi, exponentiate = TRUE, conf.int = TRUE) |>
+  filter(term != "(Intercept)") |> # Ocultamos el intercepto matemático
+  mutate(term = dplyr::recode(term, 
+                              "obesidadSí" = "Obesidad Clínica", 
+                              "edad" = "Edad Biológica (años)"))
+
+# 2. Renderizamos el Forest Plot con ggplot2
+ggplot(resultados_bosque, aes(x = estimate, y = term)) +
+  geom_vline(xintercept = 1, linetype = "dashed", color = "#c0392b", linewidth = 1.2) +
+  geom_point(size = 5, color = "#2c3e50") +
+  geom_errorbarh(aes(xmin = conf.low, xmax = conf.high), 
+                 height = 0.2, color = "#2c3e50", linewidth = 1) +
+  labs(title = "Forest Plot: Predictores de Comorbilidades Múltiples",
+       subtitle = "Modelo de Poisson Ajustado (IRR e Intervalos de Confianza al 95%)",
+       x = "Incidence Rate Ratio (IRR)",
+       y = "Factor de Riesgo") +
+  theme_minimal() +
+  theme(text = element_text(size = 12, face = "bold"),
+        panel.grid.minor = element_blank())
+```
+
+El gráfico ilustra de manera contundente nuestros hallazgos multivariados. La "Edad Biológica" se ubica casi exactamente sobre la línea punteada del nulo (1.01), demostrando un impacto clínico marginal. Por el contrario, el punto central de la "Obesidad Clínica" se aleja drásticamente hacia la derecha (IRR \> 2.0), y su barra de error (intervalo de confianza) no toca en ningún momento la línea roja. Esto demuestra visual y estadísticamente que la obesidad es un predictor independiente y severo para la acumulación de patologías en el pie diabético.

@@ -1,0 +1,246 @@
+---
+TITULO: "GRUPO 05 PC1-1"
+INTEGRANTES:
+  - "OSCCO GONZALES EDITH"
+  - "ORMEÑO MENDOZA KIARA"
+  - "ESCOLA ESCARNACIÓN BRANDON"
+  - "DEL AGUILA GUTIERREZ KENNY"
+  - "CLARIVEL UGARTE MAGALLANES"
+format: html
+editor: visual
+---
+
+## \## INICIO DE LA PRACTICA CALIFICADA 1
+
+Para esta práctica calificada, creamos un proyecto en RStudio con el objetivo de mantener y organizar los datos requeridos para nuestro análisis, aplicando los conceptos de la semana 1 sobre la instalación y el entorno de R y RStudio.
+
+Inicialmente, estructuramos el proyecto creando una carpeta principal denominada **Sistematización y métodos estadísticos**. Dentro de ella, generamos subcarpetas esenciales para nuestro entorno de trabajo: `data`, `script` y `práctica calificada`.
+
+Nuestra labor consistió en organizar la carpeta `data`, donde almacenamos una base de datos en formato Excel enfocada en afecciones de pie diabético. Para trabajar con esta información de manera eficiente, organizamos los archivos utilizando rutas relativas, lo que nos permitió estructurar la información según su nivel de importancia. Por último, para completar el punto 3, importamos los datos apoyándonos en los paquetes `here` y `rio`, tal como practicamos en las sesiones de clase.
+
+## 1. REALIZANDO EN CLASE CON SU DATA SET ASIGNADO
+
+## 1.REALIZANDO EN CLASE CON SU DATA SET ASIGNADO
+
+**1.1 IMPORTANDO DATOS EN R**
+
+Para importar y gestionar nuestra base de datos, utilizaremos los paquetes `here` y `rio`, herramientas clave trabajadas previamente en clase.
+
+**Nota importante:** El proceso de instalación de los paquetes solo necesita ejecutarse **una sola vez** en la computadora
+
+```{r}
+install.packages("here")
+install.packages("rio")
+
+```
+
+Con las herramientas ya instaladas en la computadora, el siguiente paso es cargarlas en nuestra sesión actual de RStudio para poder utilizar sus funciones de importación.
+
+```{r}
+library(here) 
+library(rio)
+```
+
+Posteriormente, se llevó a cabo la importación de la base de datos correspondiente `complicaciones_pie_diab` . Dicho archivo se encuentra alojado en el directorio `data` del proyecto. Para incorporar esta información al entorno de análisis, se ejecutó el siguiente bloque de código:
+
+```{r}
+data_complicaciones_pie_diab <- import(here("data", "complicaciones_pie_diab.csv"))
+```
+
+### 1.2 Descarga y activación de paquetes adicionales
+
+Los paquetes son fundamentales para ampliar las capacidades de análisis en R. Para preparar el entorno de trabajo para futuros análisis médicos, seleccionamos `dplyr`, `ggplot2` y `janitor`.
+
+**Adicional 1: `dplyr`** Contiene funciones esenciales que facilitan la manipulación, el filtrado y la organización ágil de bases de datos.
+
+```{r}
+install.packages("dplyr")
+library(dplyr)
+```
+
+**Adicional 2: `ggplot2`** Es el paquete para la creación de gráficos avanzados y la visualización profesional de datos clínicos.
+
+```{r}
+install.packages("ggplot2")
+library(ggplot2)
+```
+
+**Adicional 3: `janitor`** Proporciona funciones prácticas que ayudan a limpiar rápidamente los nombres de las variables y organizar bases de datos.
+
+```{r}
+ install.packages("janitor")
+library(janitor)
+```
+
+## 1.3 Limpieza y recodificación de variables
+
+Para cumplir con el proceso de limpieza y preparación de datos, utilizaremos el paquete \`dplyr\` para filtrar valores vacíos y recodificar una variable clínica de nuestra base de datos.
+
+```{r}
+# Limpieza: filtramos valores perdidos del IMC y recodificamos el estado nutricional
+datos_limpios <- data_complicaciones_pie_diab %>%
+  filter(!is.na(imc)) %>%
+  mutate(categoria_imc = ifelse(imc >= 25, "Sobrepeso u Obesidad", "Peso Normal o Bajo"))
+
+# Verificamos los primeros resultados de nuestra recodificación
+head(datos_limpios %>% select(edad, imc, categoria_imc))
+```
+
+## PRACTICA CALIFICADA PARTE 2
+
+## 2.1 Calcular media, mediana y desviación estándar
+
+```{r}
+# Ingresamos 6 edades de nuestra base de datos
+datos <- c(71, 58, 40, 40, 64, 71)
+
+# Calculamos las medidas
+media <- mean(datos)
+mediana <- median(datos)
+desviacion <- sd(datos)
+
+# Mostramos los resultados
+print(media)
+print(mediana)
+print(desviacion)
+```
+
+## 2.2 Crear un data frame y seleccionar una columna
+
+Ahora, combinaremos nombres imaginarios con algunas edades reales de nuestro estudio para formar una pequeña tabla (data frame) y luego extraeremos solo la columna de edades.
+
+```{r}
+# Creamos los vectores
+nombres <- c("Ana", "Luis", "Pedro", "Maria")
+edades <- c(71, 58, 40, 40)
+
+# Armamos el data frame
+df <- data.frame(nombres, edades)
+
+# Extraemos la columna con el símbolo $
+columna_edades <- df$edades
+print(columna_edades)
+```
+
+## 2.3 Filtrar valores mayores a un número
+
+En este paso, utilizaremos los corchetes para filtrar y quedarnos únicamente con las edades que sean mayores a 10 años.
+
+```{r}
+# Vector original con las edades
+x <- c(71, 58, 40, 40, 64, 71)
+
+# Filtramos los mayores de 25
+mayores_10 <- x[x > 10]
+print(mayores_10)
+```
+
+## 2. 4 Generar números aleatorios y calcular su varianza
+
+```{r}
+# Rellenamos con runif, los valores mínimo y máximo, y la función var
+aleatorios <- runif(20, min = 30, max = 90)
+varianza <- var(aleatorios)
+print(varianza)
+```
+
+## 2.5 Gráficos simples
+
+EJEMPLO 1:
+
+Para este gráfico, la plantilla tiene espacio para 5 números. Vamos a seguir usando las primeras 5 edades de tus pacientes con pie diabético (71, 58, 40, 40 y 64). La función básica para graficar en R es `plot()` y el tipo `"l"` (letra L minúscula) significa que dibujará una línea.
+
+```{r}
+# Rellenamos con 5 edades y las funciones para el gráfico
+valores <- c(71, 58, 40, 40, 64)
+plot(valores, type = "l", col = "purple", lwd = 2)
+```
+
+EJEMPLO 2: ( extra)
+
+Para visualizar la información clínica de manera clara, utilizaremos la función `plot()`. En este ejercicio, graficaremos las edades de los primeros cinco pacientes registrados en nuestra base de datos de complicaciones de pie diabético. Además, se ha mejorado el gráfico básico añadiendo puntos de marcación, un título principal y etiquetas descriptivas en los ejes para facilitar su interpretación estadística.
+
+```{r}
+# Ingresamos las 5 edades de los primeros pacientes
+valores <- c(71, 58, 40, 40, 64)
+
+# Hacemos un gráfico mejorado
+plot(valores, type = "b", col = "red", lwd = 2, 
+     pch = 19, 
+     main = "Edades de los primeros 5 pacientes con Pie Diabético", 
+     xlab = "Número de Paciente", 
+     ylab = "Edad (años)")
+```
+
+## FUNCIONES ADICIONALES ——
+
+**Función adicional 1: `summary()`**
+
+La función `summary()`
+
+proporciona un resumen estadístico rápido y completo de una variable numérica, mostrando el valor mínimo, los cuartiles, la mediana, la media y el valor máximo.
+
+```{r}
+resumen_imc <- summary(data_complicaciones_pie_diab$imc)
+```
+
+**Función adicional 2: `table()`**
+
+La función `table()` es ideal para analizar variables categóricas, ya que genera una tabla de frecuencias absolutas, permitiendo contar cuántas veces se repite cada categoría.
+
+```{r}
+frecuencia_gangrena <- table(data_complicaciones_pie_diab$gangrena)
+```
+
+## 3. Desarrollar cinco formulas estadísticas
+
+**3.1 Media Aritmética**
+
+![](images/clipboard-12311146.png)
+
+```{r}
+mean(x) 
+```
+
+**3.2 Mediana** Es el valor central que divide a los datos ordenados en dos partes iguales.
+
+![](images/clipboard-125982087.png)
+
+```{r}
+median(x)
+```
+
+**3.3 Moda** Es el valor que más se repite (el más frecuente) en el conjunto de datos.
+
+![](images/clipboard-989283729.png)
+
+```{r}
+table(x)
+
+```
+
+**3.4 Rango** Mide la amplitud de los datos restando el valor mínimo al valor máximo.
+
+![](images/clipboard-1647994845.png)
+
+```{r}
+max(x) - min(x)
+```
+
+**3.5 Varianza**
+
+Mide qué tan dispersos están los datos con respecto a la media (al cuadrado).
+
+![](images/clipboard-4219518515.png)
+
+```{r}
+var(x)
+```
+
+**3.6 Desviación Estándar** Es la raíz cuadrada de la varianza; nos da la dispersión en las mismas unidades que los datos originales.
+
+![](images/clipboard-2740543119.png){width="273"}
+
+```{r}
+sd(x)
+```
