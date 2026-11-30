@@ -1,4 +1,7 @@
 # Sistematización de Métodos Estadísticos
+## Integrantes
+- Ugarte Magallanes, Clarivel
+- Oscco Gonzales, Edith
 
 ## Descripción del proyecto
 Repositorio destinado a la documentación del proceso de análisis de datos mediante métodos estadísticos, utilizando documentos reproducibles.
