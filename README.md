@@ -15,6 +15,7 @@
 ## Integrantes
 * Oscco Gonzales, Edith
 * Ugarte Magallanes, Clarivel
+
 *(Los demás integrantes agregarán su nombre aquí mediante su propio commit)*
 
 ---
@@ -37,7 +38,7 @@ Sistematizar los procedimientos de análisis estadístico descriptivo, inferenci
 ## Estructura del repositorio
 
 ```text
-SistematizacionMetodosEstadisticos_Grupo5/
+SistematizacionMetodosEstadisticos_grupo_5/
 ├── data/                    # Bases de datos originales utilizadas en las sesiones y prácticas
 ├── documentos/              # Diccionario de variables y documentación metodológica
 ├── prácticas calificadas/   # Archivos fuente (.qmd) y reportes renderizados (.html) por práctica
@@ -45,6 +46,7 @@ SistematizacionMetodosEstadisticos_Grupo5/
 ├── resultados-tablas/       # Tablas de resultados exportadas a formato Word (.docx)
 ├── scripts/                 # Códigos y ejercicios de clase semanales
 └── README.md                # Documentación principal del proyecto
+```
 
 Puedes consultar el detalle técnico y clínico de cada variable en el **[Diccionario de Variables](documentos/diccionario.md)**.
 
