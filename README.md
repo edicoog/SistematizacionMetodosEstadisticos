@@ -18,8 +18,7 @@
 ## Integrantes
 * Oscco Gonzales, Edith
 * Ugarte Magallanes, Clarivel
-
-*(Los demás integrantes agregarán su nombre aquí mediante su propio commit)*
+*Ormeño Mendoza, kiara
 
 ---
 
@@ -62,6 +61,7 @@ Puedes consultar el detalle técnico y clínico de cada variable en el **[Diccio
 | **PC 1-1** | Importación de datos, exploración inicial y recodificación de IMC | `grupo_5_pc_1_1.qmd` |
 | **PC 1-2** | Limpieza de datos, tratamiento de `NA` y transformaciones logarítmicas | `grupo_5_pc_1_2.qmd` |
 | **PC 1-3** | Análisis descriptivo, matriz de correlación y Tabla 1 (formato JAMA) | `grupo_5_pc_1_3.qmd` |
+| **PC 2-1** | Cálculo de tamaño de muestra (prevalencia, casos y controles, cohortes) y poder estadístico (`epiR`) | `grupo_05_pc_2_1.qmd` |
 | **PC 2-2** | Pruebas de Chi-cuadrado, normalidad (Shapiro-Wilk) y regresión lineal simple | `grupo_05_pc_2_2.qmd` |
 | **PC 2-3** | Prueba *t*, ANOVA, regresión lineal, regresión logística (OR) y Poisson (IRR) | `grupo_05-pc_2_3.qmd` |
 | **PC 3-1** | Análisis de supervivencia: curvas de Kaplan-Meier, Log-Rank y regresión de Cox (HR) | `grupo_05_pc_3_1.qmd` |
