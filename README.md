@@ -7,7 +7,10 @@
 **Universidad:** Universidad Privada San Juan Bautista (UPSJB)  
 **Facultad / Escuela:** Medicina Humana  
 **Curso:** Métodos Estadísticos  
-**Docente:** [Nombre del docente]  
+**Docente:** SEGUNDO VICENTE CASTRO LOPEZ
+
+
+  
 **Grupo:** Grupo 5  
 
 ---
