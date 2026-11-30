@@ -1,0 +1,160 @@
+---
+title: "Chi_Cuadrado"
+format: html
+editor:  VICENTE CASTRO LOPEZ
+---
+
+## Chi Cuadrado
+
+## Planteamiento del problema
+
+En una muestra de **120 participantes** se registró el estado nutricional, clasificándolo en tres categorías:
+
+- Bajo peso
+
+- Normal
+
+- Sobrepeso
+
+La institución considera como distribución esperada:
+
+- **25% Bajo peso**
+
+- **50% Normal**
+
+- **25% Sobrepeso**
+
+## Hipótesis
+
+H0: La distribución del estado nutricional se ajusta a: 25%, 50%, 25%
+
+H1: La distribución del estado nutricional **no se ajusta** a esas proporciones.
+
+Se desea determinar si la distribución observada del estado nutricional de los participantes se ajusta a estas proporcionesteóricas.
+
+1.  Importar datos
+
+```{r}
+library(here)
+library(rio)
+datos <- import(here("data", "chicuadrado_bondad_ajuste.csv"))
+```
+
+You can add options to executable code like this
+
+```{r}
+str(datos)
+```
+
+2\) Frecuencias Observadas
+
+```{r}
+# Obtener las frecuencias observadas
+table(datos$estado_nutricional)
+```
+
+La comparación queda:
+
+| Estado nutricional | Observado (O) | Esperado (E) |
+|--------------------|---------------|--------------|
+| Bajo peso          | 29            | 30           |
+| Normal             | 46            | 60           |
+| Sobrepeso          | 45            | 30           |
+| **Total**          | **120**       | **120**      |
+
+- Fecuencia esperada: 120\* 0.25 = 30, 120\* 0.5= 60, 120\*0.20=30
+
+3\) Formula del Chi Cuadrado
+
+![](images/clipboard-2387280028.png){width="217"}
+
+![](images/clipboard-2762894704.png){width="90" height="32"}
+
+Bajo peso: 0.0333
+
+Normal: 3.2667 ![](images/clipboard-124800145.png){width="78" height="29"}
+
+Sobrepeso: 7.5000
+
+4\) Valor Critico
+
+![](images/clipboard-2184438864.png){width="70"}
+
+y ![](images/clipboard-3633289401.png){width="45"}
+
+el valor crítico aproximado es:
+
+![](images/clipboard-2893863675.png){width="108"}
+
+se encuentra en la región de rechazo de H0.
+
+5\) P-valor
+
+El p-valor correspondiente es aproximadamente: p=0.0045
+
+Como: 0.0045\<0.05 "Se rechaza la hipótesis nula".
+
+### CODIGOS COMPLETOS EN R
+
+```{r}
+# Guardar tabla
+tabla_ajuste <- table(datos$estado_nutricional)
+```
+
+```{r}
+# Ordenar las categorías
+observados <- c(
+  Bajo_peso = tabla_ajuste["Bajo_peso"],
+  Normal = tabla_ajuste["Normal"],
+  Sobrepeso = tabla_ajuste["Sobrepeso"]
+)
+```
+
+```{r}
+# Mostrar frecuencias observadas
+observados
+```
+
+```{r}
+# Proporciones esperadas
+proporciones <- c(0.25, 0.50, 0.25)
+```
+
+```{r}
+# Prueba Chi-cuadrado de bondad de ajuste
+resultado <- chisq.test(
+  x = observados,
+  p = proporciones
+)
+```
+
+```{r}
+# Mostrar resultado
+resultado
+
+```
+
+```{r}
+# Mostrar frecuencias esperadas
+resultado$expected
+```
+
+6\) Regla de decisión
+
+La regla es:
+
+p\<0.05 =\> rechazar Ho
+
+Como:
+
+pv=0.0045\<0.05
+
+por lo tanto:
+
+Se rechaza Ho y se acepta H1
+
+7)  Conclusion
+
+Se aplicó una prueba Chi-cuadrado de bondad de ajuste para determinar si la distribución del estado nutricional de 120 participantes se ajustaba a las proporciones teóricas de 25% bajo peso, 50% normal y 25% sobrepeso. Se obtuvo un estadístico ![](images/clipboard-2280632551.png){width="79" height="20"}, con 2 grados de libertad y un p-valor de 0.0045. Debido a que p\<0.05, se rechaza la hipótesis nula. Por lo tanto, se concluye que la distribución del estado nutricional observada en los participantes difiere significativamente de la distribución teórica esperada.
+
+H1: La distribución del estado nutricional **no se ajusta** a esas proporciones
