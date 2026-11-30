@@ -45,3 +45,43 @@ SistematizacionMetodosEstadisticos_Grupo5/
 ├── resultados-tablas/       # Tablas de resultados exportadas a formato Word (.docx)
 ├── scripts/                 # Códigos y ejercicios de clase semanales
 └── README.md                # Documentación principal del proyecto
+
+Puedes consultar el detalle técnico y clínico de cada variable en el **[Diccionario de Variables](documentos/diccionario.md)**.
+
+---
+
+## Índice de Prácticas Calificadas
+
+| Práctica | Enfoque estadístico aplicado | Archivo principal |
+| :--- | :--- | :--- |
+| **PC 1-1** | Importación de datos, exploración inicial y recodificación de IMC | `grupo_5_pc_1_1.qmd` |
+| **PC 1-2** | Limpieza de datos, tratamiento de `NA` y transformaciones logarítmicas | `grupo_5_pc_1_2.qmd` |
+| **PC 1-3** | Análisis descriptivo, matriz de correlación y Tabla 1 (formato JAMA) | `grupo_5_pc_1_3.qmd` |
+| **PC 2-2** | Pruebas de Chi-cuadrado, normalidad (Shapiro-Wilk) y regresión lineal simple | `grupo_05_pc_2_2.qmd` |
+| **PC 2-3** | Prueba *t*, ANOVA, regresión lineal, regresión logística (OR) y Poisson (IRR) | `grupo_05-pc_2_3.qmd` |
+| **PC 3-1** | Análisis de supervivencia: curvas de Kaplan-Meier, Log-Rank y regresión de Cox (HR) | `grupo_05_pc_3_1.qmd` |
+| **PC 3-2** | Modelos logísticos univariados vs. multivariados, colinealidad (VIF) y selección *Stepwise* | `grupo_05_pc_3_2.qmd` |
+| **PC 4-1** | Machine Learning no supervisado: agrupamiento jerárquico, K-Means y PCA | `grupo_05_pc_4_1.qmd` |
+| **PC 4-2** | Diagnóstico de datos faltantes (MCAR/MAR) e imputación múltiple con MICE | `grupo_05_pc_4_2.qmd` |
+
+---
+
+## Metodología y reproducibilidad
+1. **Recolección y depuración:** Importación desde `data/` y estandarización de variables clínicas.
+2. **Análisis descriptivo e inferencial:** Resumen estratificado y contraste de hipótesis.
+3. **Modelamiento avanzado:** Regresiones, análisis de supervivencia, clústeres e imputación múltiple.
+4. **Visualización y reporte:** Exportación automatizada de tablas (`flextable` / `gtsummary`) y reportes reproducibles en Quarto.
+
+### Herramientas y paquetes principales
+* **Entorno:** R, RStudio y Quarto.
+* **Paquetes clave:** `tidyverse`, `here`, `rio`, `gtsummary`, `flextable`, `finalfit`, `survival`, `survminer`, `performance`, `factoextra`, `cluster`, `mice`, `naniar` y `VIM`.
+
+### Cómo reproducir este proyecto
+1. Clona o descarga este repositorio en tu equipo.
+2. Abre el proyecto en RStudio y verifica que los paquetes indicados estén instalados.
+3. Abre cualquier archivo `.qmd` dentro de `prácticas calificadas/` y presiona **Render** para generar el reporte completo.
+
+---
+
+## Estado del proyecto
+**Completado.** Todos los análisis, tablas, gráficos y documentación correspondiente al curso han sido sistematizados y verificados.
