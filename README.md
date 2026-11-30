@@ -18,7 +18,7 @@
 ## Integrantes
 * Oscco Gonzales, Edith
 * Ugarte Magallanes, Clarivel
-*Ormeño Mendoza, kiara
+* Ormeño Mendoza, kiara
 
 ---
 
